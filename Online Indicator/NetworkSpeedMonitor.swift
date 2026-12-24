@@ -17,6 +17,7 @@ final class NetworkSpeedMonitor {
 
     private var downloadTask: URLSessionDownloadTask?
     private var uploadTask: URLSessionDataTask?
+    private var isCancelled = false
     private var isMeasuring = false {
         didSet {
             guard isMeasuring != oldValue else { return }
@@ -44,13 +45,23 @@ final class NetworkSpeedMonitor {
     func runNow() {
         guard !isMeasuring else { return }
         isMeasuring = true
+        isCancelled = false
         measureSpeeds()
     }
 
     /// Cancelled tasks complete with `nil`, so the normal completion path clears `isMeasuring`.
     func cancel() {
+        isCancelled = true
         downloadTask?.cancel()
         uploadTask?.cancel()
+    }
+
+    /// Cancels any run and blanks the speeds, e.g. when speed tests are turned off.
+    func clearSpeeds() {
+        cancel()
+        snapshot.downloadMbps = nil
+        snapshot.uploadMbps   = nil
+        snapshotHandler?(snapshot)
     }
 
     // MARK: - Ping (pushed from AppState on every connectivity check)
@@ -62,30 +73,24 @@ final class NetworkSpeedMonitor {
 
     // MARK: - Speed measurement
 
+    /// Download, then upload: run together, the two transfers share the link and both read low.
     private func measureSpeeds() {
-        let group = DispatchGroup()
-        var dlMbps: Double?
-        var ulMbps: Double?
-
-        group.enter()
-        measureDownload { result in
-            dlMbps = result
-            group.leave()
+        measureDownload { [weak self] dl in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard !self.isCancelled else { return self.finish(download: nil, upload: nil) }
+                self.measureUpload { [weak self] ul in
+                    DispatchQueue.main.async { self?.finish(download: dl, upload: ul) }
+                }
+            }
         }
+    }
 
-        group.enter()
-        measureUpload { result in
-            ulMbps = result
-            group.leave()
-        }
-
-        group.notify(queue: .main) { [weak self] in
-            guard let self else { return }
-            self.snapshot.downloadMbps = dlMbps
-            self.snapshot.uploadMbps   = ulMbps
-            self.isMeasuring = false
-            self.snapshotHandler?(self.snapshot)
-        }
+    private func finish(download: Double?, upload: Double?) {
+        snapshot.downloadMbps = isCancelled ? nil : download
+        snapshot.uploadMbps   = isCancelled ? nil : upload
+        isMeasuring = false
+        snapshotHandler?(snapshot)
     }
 
     private func measureDownload(completion: @escaping (Double?) -> Void) {

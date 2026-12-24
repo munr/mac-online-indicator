@@ -60,7 +60,7 @@ NetworkMonitor (NWPathMonitor)
 `AppState` also owns a `NetworkSpeedMonitor` (download/upload/ping) and tracks `isVPNActive`.
 `NetworkMonitor` is not read until its first path update (`currentPath` is `unsatisfied` right after `start()`), so the startup check runs from that first callback. `AppState` owns the timer (default 30 s, configurable) and debounces rapid `NetworkMonitor` path changes (1 s). Settings changes call `AppState.restart()` to reset the timer and probe immediately.
 
-**Probe targets:** the `pingURL` setting holds up to 5 comma/whitespace-separated URLs (`ConnectivityChecker.parseTargets`); empty means `captive.apple.com`. All are probed in parallel; the app is *connected* if any succeeds, and `ProbeResult` records which failed. A 2xx/3xx answer from the default Apple probe without "Success" in the body is flagged as a captive portal (`ProbeResult.captivePortal`). `checkOutboundConnection` must be called on the main thread and delivers its result on the main thread.
+**Probe targets:** the `pingURL` setting holds up to 5 comma/whitespace-separated URLs (`ConnectivityChecker.parseTargets`); empty means `captive.apple.com`. All are probed in parallel; the app is *connected* if any succeeds, and `ProbeResult` records which failed. A 2xx/3xx answer from any `captive.apple.com` URL (matched by host) without "Success" in the body is flagged as a captive portal (`ProbeResult.captivePortal`). `checkOutboundConnection` must be called on the main thread and delivers its result on the main thread.
 
 **DNS timing:** `ConnectivityChecker.measureDNSLookup` resolves a random subdomain of `captive.apple.com` (never cached, so it measures the resolver, not the local cache). It blocks, so it runs off the main thread and `AppState` skips a cycle if the previous lookup hasn't returned.
 
@@ -95,7 +95,7 @@ Caches are invalidated on WiFi drop or VPN state change.
 
 ### Speed monitoring
 
-`NetworkSpeedMonitor` is owned by `AppState`. Speed tests run against Cloudflare (`__down`/`__up` endpoints). Tests are triggered on app start (after a 5 s delay), on WiFi SSID change, on VPN change, and on explicit user refresh. The automatic triggers go through `AppState.refreshSpeedAutomatically()`, which skips metered paths (`NetworkMonitor.isMetered`: personal hotspot or Low Data Mode) because a run moves about 30 MB; a user tap always runs. Both can be turned off (`runSpeedTests`; the external IP/ISP fetchers have `fetchExternalInfo`) in Settings → Monitoring → Online Lookups. The monitor is main-thread only and is cancelled when the network drops. Ping latency is measured on every connectivity check via the `ConnectivityChecker` elapsed time.
+`NetworkSpeedMonitor` is owned by `AppState`. Speed tests run against Cloudflare (`__down`/`__up` endpoints), download then upload (run together they share the link and both read low). Tests are triggered on app start (after a 5 s delay), on WiFi SSID change, on VPN change, and on explicit user refresh. The automatic triggers go through `AppState.refreshSpeedAutomatically()`, which skips metered paths (`NetworkMonitor.isMetered`: personal hotspot or Low Data Mode) because a run moves about 30 MB; a user tap always runs. Both can be turned off (`runSpeedTests`; the external IP/ISP fetchers have `fetchExternalInfo`) in Settings → Monitoring → Online Lookups. The monitor is main-thread only and is cancelled when the network drops; turning `runSpeedTests` off cancels a run and blanks the speeds (`AppState.stopSpeedTests`). Ping latency is measured on every connectivity check via the `ConnectivityChecker` elapsed time.
 
 ### Icon customisation
 
@@ -111,7 +111,7 @@ All `UserDefaults` keys are defined in `UserDefaultsKeys.swift` as `UserDefaults
 
 ### Notifications & outage history
 
-`StatusNotifier` posts local notifications (connectivity change, VPN drop) when the opt-in `notifyOnStatusChange` setting is on; `AppDelegate` ignores the first status after launch as a baseline. `ConnectionHistory` keeps only the most recent outage in memory (outages under 10 s are ignored) and feeds the Last Outage row.
+`StatusNotifier` posts local notifications (connectivity change, VPN drop) when the opt-in `notifyOnStatusChange` setting is on. `StatusChangeTracker` decides what counts as a change: going online counts at once, going offline only after two results in a row agree (so one failed probe or a Wi-Fi switch doesn't notify), and the first confirmed status after launch is a baseline. `ConnectionHistory` keeps only the most recent outage in memory (outages under 10 s are ignored) and feeds the Last Outage row.
 
 ### Tests
 

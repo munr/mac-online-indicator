@@ -33,14 +33,18 @@ enum StatusNotifier {
     }
 }
 
-/// Tells real status changes from repeats. The first result after launch is a baseline, not a change.
+/// Tells real status changes from repeats and blips. Going online counts at once; going offline
+/// only once two results in a row agree, so one failed probe or a Wi-Fi switch doesn't notify.
+/// The first confirmed status after launch is a baseline, not a change.
 struct StatusChangeTracker {
 
+    private var confirmed: AppState.ConnectionStatus?
     private var last: AppState.ConnectionStatus?
 
     mutating func isChange(to status: AppState.ConnectionStatus) -> Bool {
         defer { last = status }
-        guard let last else { return false }
-        return last != status
+        guard status == .connected || status == last else { return false }
+        defer { confirmed = status }
+        return confirmed != nil && confirmed != status
     }
 }

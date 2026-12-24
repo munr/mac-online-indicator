@@ -234,6 +234,15 @@ final class ConnectivityProbeTests: XCTestCase {
         XCTAssertEqual(r?.failedHosts, ["captive.apple.com"])
     }
 
+    func testAppleProbeIsCheckedForSuccessInAnyURLForm() {
+        StubURLProtocol.replies["captive.apple.com"] = .init(body: "<html>Please log in</html>")
+        for target in ["http://captive.apple.com/", "https://captive.apple.com", "http://captive.apple.com/hotspot-detect.html"] {
+            let r = probe([target])
+            XCTAssertEqual(r?.reachable, false, target)
+            XCTAssertEqual(r?.captivePortal, true, target)
+        }
+    }
+
     func testReachableWhenAnyTargetAnswersAndFailuresAreNamed() {
         StubURLProtocol.replies["ok.example"] = .init(status: 204)
         StubURLProtocol.replies["down.example"] = .init(status: 500)
@@ -338,9 +347,26 @@ final class StatusChangeTrackerTests: XCTestCase {
     func testRealChangesAreReportedEachTime() {
         var t = StatusChangeTracker()
         _ = t.isChange(to: .noNetwork)
+        _ = t.isChange(to: .noNetwork)
         XCTAssertTrue(t.isChange(to: .connected))
-        XCTAssertTrue(t.isChange(to: .blocked))
+        XCTAssertFalse(t.isChange(to: .blocked))   // first offline result: unconfirmed
+        XCTAssertTrue(t.isChange(to: .blocked))    // second agrees: confirmed
         XCTAssertFalse(t.isChange(to: .blocked))
-        XCTAssertTrue(t.isChange(to: .connected))
+        XCTAssertTrue(t.isChange(to: .connected))  // back online counts at once
+    }
+
+    func testSingleOfflineBlipIsIgnored() {
+        var t = StatusChangeTracker()
+        _ = t.isChange(to: .connected)
+        XCTAssertFalse(t.isChange(to: .noNetwork))  // e.g. switching Wi-Fi networks
+        XCTAssertFalse(t.isChange(to: .connected))
+        XCTAssertFalse(t.isChange(to: .blocked))    // one failed probe
+        XCTAssertFalse(t.isChange(to: .connected))
+    }
+
+    func testUnconfirmedOfflineLaunchIsNotABaseline() {
+        var t = StatusChangeTracker()
+        XCTAssertFalse(t.isChange(to: .blocked))    // launch race
+        XCTAssertFalse(t.isChange(to: .connected))  // so no "Back online"
     }
 }

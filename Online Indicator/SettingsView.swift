@@ -85,6 +85,9 @@ struct SettingsView: View {
                             Toggle("", isOn: $isLaunchEnabled)
                                 .labelsHidden()
                                 .onChange(of: isLaunchEnabled) { _, newValue in
+                                    // Also fires when onAppear syncs the toggle or a failure reverts it;
+                                    // only act on a real change, or a revert would retry the opposite call.
+                                    guard newValue != LoginItemManager.shared.isEnabled() else { return }
                                     if let error = LoginItemManager.shared.setEnabled(newValue) {
                                         isLaunchEnabled = !newValue
                                         loginItemError = error.localizedDescription
@@ -333,11 +336,14 @@ struct SettingsView: View {
                             icon: "speedometer",
                             iconColor: .purple,
                             title: "Speed Tests",
-                            subtitle: "Download and upload tests against Cloudflare, about 30 MB each. Skipped automatically on hotspots and Low Data Mode",
+                            subtitle: "Download and upload tests against Cloudflare, about 30 MB per run. Skipped automatically on hotspots and Low Data Mode",
                             onTap: { runSpeedTests.toggle() }
                         ) {
                             Toggle("", isOn: $runSpeedTests)
                                 .labelsHidden()
+                                .onChange(of: runSpeedTests) { _, on in
+                                    if !on { AppState.shared.stopSpeedTests() }
+                                }
                         }
                     }
                 }

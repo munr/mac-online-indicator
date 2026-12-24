@@ -20,6 +20,8 @@ struct ProbeResult {
 final class ConnectivityChecker {
 
     static let defaultURLString = "http://captive.apple.com"
+    /// Any URL on this host answers "Success" when the internet is really reachable.
+    static let appleProbeHost = "captive.apple.com"
     static let maxTargets = 5
 
     /// Splits a saved "Ping URL" value into targets (comma or whitespace separated).
@@ -46,7 +48,7 @@ final class ConnectivityChecker {
     /// runs off the main thread.
     static func measureDNSLookup(completion: @escaping (Double?) -> Void) {
         DispatchQueue.global(qos: .utility).async {
-            let host = "\(UUID().uuidString.prefix(8).lowercased()).captive.apple.com"
+            let host = "\(UUID().uuidString.prefix(8).lowercased()).\(appleProbeHost)"
             var result: UnsafeMutablePointer<addrinfo>?
             let start = DispatchTime.now().uptimeNanoseconds
             let code = getaddrinfo(host, nil, nil, &result)
@@ -126,9 +128,9 @@ final class ConnectivityChecker {
                 if error == nil,
                    let http = response as? HTTPURLResponse,
                    (200...399).contains(http.statusCode) {
-                    if target == Self.defaultURLString {
+                    if host.lowercased() == Self.appleProbeHost {
                         // A captive portal can answer the probe with its own page and a 200, so
-                        // the default probe must also contain "Success".
+                        // the Apple probe (any URL form) must also contain "Success".
                         let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
                         let success = body.contains("Success")
                         outcome = Outcome(host: host, ok: success, ms: success ? elapsed : nil, portal: !success)

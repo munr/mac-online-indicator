@@ -144,10 +144,7 @@ final class MenuBuilder: NSObject {
         // DNS placeholder row — replaced dynamically; tag = dnsTag
         let dnsRow = MenuInfoRowView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: MenuLayout.rowHeight))
         dnsRow.configure(label: "DNS", value: menuNoValue, available: false)
-        dnsRow.onCopy = { [weak self] in
-            guard let self, !self.lastDNSServers.isEmpty else { return }
-            self.copyToPasteboard(self.lastDNSServers.joined(separator: "\n"), callback: self.onCopyDNS)
-        }
+        dnsRow.onCopy = { [weak self] in self?.copyDNSServers() }
         let dnsItem = NSMenuItem()
         dnsItem.view = dnsRow
         dnsItem.tag  = dnsTag
@@ -265,11 +262,6 @@ final class MenuBuilder: NSObject {
             menu.removeItem(old)
         }
 
-        let copyBlock: () -> Void = { [weak self] in
-            guard let self, !self.lastDNSServers.isEmpty else { return }
-            self.copyToPasteboard(self.lastDNSServers.joined(separator: "\n"), callback: self.onCopyDNS)
-        }
-
         // Map servers to (label, value, available) triples; fall back to a single
         // "Unavailable" placeholder row when there are no servers.
         let entries: [(label: String, value: String, available: Bool)] = servers.isEmpty
@@ -279,7 +271,7 @@ final class MenuBuilder: NSObject {
         for (i, entry) in entries.enumerated() {
             let row = MenuInfoRowView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: MenuLayout.rowHeight))
             row.configure(label: entry.label, value: entry.value, available: entry.available)
-            row.onCopy = copyBlock
+            row.onCopy = { [weak self] in self?.copyDNSServers() }
             let item = NSMenuItem()
             item.view = row
             item.tag  = dnsTag
@@ -343,6 +335,11 @@ final class MenuBuilder: NSObject {
     }
 
     // MARK: - Pasteboard helper
+
+    private func copyDNSServers() {
+        guard !lastDNSServers.isEmpty else { return }
+        copyToPasteboard(lastDNSServers.joined(separator: "\n"), callback: onCopyDNS)
+    }
 
     private func copyToPasteboard(_ value: String, callback: ((String) -> Void)? = nil) {
         NSPasteboard.general.clearContents()
