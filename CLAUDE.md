@@ -68,7 +68,7 @@ NetworkMonitor (NWPathMonitor)
 
 The menu is a custom card-style layout built entirely with view-backed `NSMenuItem`s:
 
-1. **Hero header** (`MenuHeroHeaderView`) — the current status icon (same symbol and colour as the menu bar, from `StatusIconRenderer.symbol(for:)`) inside the RSSI ring, network name, status in words + VPN badge, ISP + external IP. Clicking the IP copies it; anywhere else opens Wi-Fi settings
+1. **Hero header** (`MenuHeroHeaderView`) — the current status icon (same symbol and colour as the menu bar, from `StatusIconRenderer.symbol(for:)`) inside the RSSI ring, network name, status in words + VPN badge, ISP, external IP. Clicking the IP copies it; anywhere else opens Wi-Fi settings
 2. **Stats bar** (`MenuStatsBarView`) — ping, download Mbps, upload Mbps, a hint about speed tests under the two speeds (`speedHint`, from `AppState.speedTestMode`), and a latency `SparklineView` fed by `Snapshot.pingHistory` (last 20 pings, cleared on a Wi-Fi network change); tapping triggers a manual refresh
 3. **NETWORK section** — Internal IPv4, Internal IPv6, Gateway (static rows, updated via stored `MenuInfoRowView?` references), DNS entries (dynamic, tag = `dnsTag = 800`)
 4. **DIAGNOSTICS section** — DNS Lookup, Probes (per-target summary), Last Outage (static rows with nothing to click), and a Copy button in the section header. It copies `DiagnosticsReport.text`, built by `AppDelegate` from the latest probe, DNS, speed and address values via `MenuBuilder.diagnosticsText`. The report deliberately omits external/internal IPs and the SSID; timestamps are ISO 8601 UTC so the golden test is stable.

@@ -55,7 +55,7 @@ final class MenuBuilder: NSObject {
         m.minimumWidth = MenuLayout.menuWidth
 
         // 1. Hero header
-        let hero = MenuHeroHeaderView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 84))
+        let hero = MenuHeroHeaderView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 100))
         hero.onOpenWiFiSettings = {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
         }

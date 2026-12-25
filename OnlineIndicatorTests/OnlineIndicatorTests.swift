@@ -745,7 +745,7 @@ final class MenuViewTests: XCTestCase {
     }
 
     func testClickingTheExternalIPCopiesItAndElsewhereOpensWiFiSettings() {
-        let hero = MenuHeroHeaderView(frame: NSRect(x: 0, y: 0, width: 300, height: 84))
+        let hero = MenuHeroHeaderView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
         hero.updateISP("Charter")
         hero.updateExternalIP("203.0.113.9")
         let window = host(hero)
@@ -757,12 +757,12 @@ final class MenuViewTests: XCTestCase {
         hero.mouseDown(with: click(at: NSPoint(x: ip.midX, y: ip.midY), in: window))
         XCTAssertEqual([copies, opens], [1, 0])
 
-        hero.mouseDown(with: click(at: NSPoint(x: 40, y: 42), in: window))
+        hero.mouseDown(with: click(at: NSPoint(x: 40, y: 50), in: window))
         XCTAssertEqual([copies, opens], [1, 1])
     }
 
     func testHeroReadsStatusVPNAndAddressAloud() {
-        let hero = MenuHeroHeaderView(frame: NSRect(x: 0, y: 0, width: 300, height: 84))
+        let hero = MenuHeroHeaderView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
         hero.updateNetwork(name: "Home")
         hero.updateStatus(.blocked)
         XCTAssertEqual(hero.accessibilityLabel(), "Home, No internet access")

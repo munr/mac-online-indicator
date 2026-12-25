@@ -1,7 +1,7 @@
 import AppKit
 
 /// Card-style hero header: the current status icon in a circle on the left; network name,
-/// status in words (plus VPN badge), and ISP + external IP stacked on the right.
+/// status in words (plus VPN badge), ISP, and external IP stacked on the right.
 final class MenuHeroHeaderView: NSView {
 
     var onOpenWiFiSettings: (() -> Void)?
@@ -10,7 +10,6 @@ final class MenuHeroHeaderView: NSView {
     private let nameLabel    = NSTextField(labelWithString: "")
     private let statusLabel  = NSTextField(labelWithString: "")
     private let ispLabel     = NSTextField(labelWithString: "")
-    private let ispDivider   = NSTextField(labelWithString: "·")
     let extIPLabel           = NSTextField(labelWithString: "")
     private let iconImageView = NSImageView()
     private let vpnBadgeView = VPNBadgeView()
@@ -75,12 +74,12 @@ final class MenuHeroHeaderView: NSView {
         statusLabel.font      = .systemFont(ofSize: 12, weight: .medium)
         statusLabel.textColor = .labelColor
 
-        for label in [ispLabel, ispDivider, extIPLabel] {
+        for label in [ispLabel, extIPLabel] {
             label.font      = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
             label.textColor = .secondaryLabelColor
         }
 
-        // Long network and ISP names give way; the external IP always shows in full.
+        // Names too long for the menu end in "…" instead of widening it.
         for label in [nameLabel, ispLabel] {
             label.lineBreakMode = .byTruncatingTail
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -93,11 +92,8 @@ final class MenuHeroHeaderView: NSView {
         let statusRow = NSStackView(views: [dot, statusLabel, vpnBadgeView])
         statusRow.spacing = 6
 
-        let detailRow = NSStackView(views: [ispLabel, ispDivider, extIPLabel])
-        detailRow.spacing = 4
-
-        // Vertical stack of the three rows, centered on the icon
-        let textStack = NSStackView(views: [nameLabel, statusRow, detailRow])
+        // Vertical stack of the rows, centered on the icon
+        let textStack = NSStackView(views: [nameLabel, statusRow, ispLabel, extIPLabel])
         textStack.orientation = .vertical
         textStack.spacing     = 3
         textStack.alignment   = .leading
@@ -186,14 +182,12 @@ final class MenuHeroHeaderView: NSView {
     func updateISP(_ isp: String?) {
         ispLabel.stringValue = isp ?? ""
         ispLabel.isHidden    = isp == nil
-        ispDivider.isHidden  = isp == nil || externalIP == nil
     }
 
     func updateExternalIP(_ ip: String?) {
         externalIP = ip
         extIPLabel.stringValue = ip ?? ""
         extIPLabel.isHidden    = ip == nil
-        ispDivider.isHidden    = ip == nil || ispLabel.isHidden
     }
 
     func updateVPN(active: Bool) {
