@@ -104,6 +104,11 @@ final class AppState {
         speedMonitor.runNow()
     }
 
+    /// Speed tests were turned off: stop any run and blank the old numbers.
+    func stopSpeedTests() {
+        speedMonitor.clearSpeeds()
+    }
+
     /// For speed tests the app starts itself (launch, Wi-Fi or VPN change): skipped on a metered
     /// connection, since each run transfers about 30 MB.
     func refreshSpeedAutomatically() {

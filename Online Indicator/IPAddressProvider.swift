@@ -23,8 +23,12 @@ struct IPAddressProvider {
         let wifiInterface = CWWiFiClient.shared().interface()
         result.wifiName  = wifiInterface?.ssid()
         result.wifiRSSI  = wifiInterface?.rssiValue()
-        result.gateway   = defaultGateway()
-        result.dnsServers = currentDNSServers()
+        // One dynamic-store session and one read of the IPv4 state for gateway and primary interface.
+        let store = SCDynamicStoreCreate(nil, "OnlineIndicator" as CFString, nil, nil)
+        let ipv4State = store.flatMap { SCDynamicStoreCopyValue($0, "State:/Network/Global/IPv4" as CFString) } as? [String: Any]
+        let dnsState  = store.flatMap { SCDynamicStoreCopyValue($0, "State:/Network/Global/DNS" as CFString) } as? [String: Any]
+        result.gateway    = ipv4State?["Router"] as? String
+        result.dnsServers = dnsState?["ServerAddresses"] as? [String] ?? []
 
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return result }
@@ -49,7 +53,7 @@ struct IPAddressProvider {
             }
         }
 
-        let active = candidateInterfaces(from: seenNames, primary: primaryInterface())
+        let active = candidateInterfaces(from: seenNames, primary: ipv4State?["PrimaryInterface"] as? String)
 
         var ipv6Candidates: [String] = []
         ptr = ifaddr
@@ -110,25 +114,5 @@ struct IPAddressProvider {
     /// since getifaddrs lists link-local first and it's rarely what someone wants to copy.
     static func preferredIPv6(from addresses: [String]) -> String? {
         addresses.first { !$0.lowercased().hasPrefix("fe80") } ?? addresses.first
-    }
-
-    // MARK: - Gateway
-
-    private static func globalIPv4State() -> [String: Any]? {
-        guard let store = SCDynamicStoreCreate(nil, "OnlineIndicator" as CFString, nil, nil) else { return nil }
-        return SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any]
-    }
-
-    private static func defaultGateway() -> String? { globalIPv4State()?["Router"] as? String }
-
-    private static func primaryInterface() -> String? { globalIPv4State()?["PrimaryInterface"] as? String }
-
-    // MARK: - DNS
-
-    private static func currentDNSServers() -> [String] {
-        guard let store = SCDynamicStoreCreate(nil, "OnlineIndicator" as CFString, nil, nil) else { return [] }
-        guard let dict = SCDynamicStoreCopyValue(store, "State:/Network/Global/DNS" as CFString) as? [String: Any],
-              let servers = dict["ServerAddresses"] as? [String] else { return [] }
-        return servers
     }
 }
