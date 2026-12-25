@@ -155,6 +155,22 @@ final class ConnectionHistoryTests: XCTestCase {
         XCTAssertEqual(reloaded.outages.first?.duration, 120)
     }
 
+    func testDescribeSaysTodayYesterdayOrAShortDate() {
+        let calendar = Calendar.current
+        let start = calendar.date(from: DateComponents(year: 2026, month: 3, day: 14, hour: 12))!
+        let outage = Outage(start: start, end: start.addingTimeInterval(25))
+        func text(daysLater days: Int) -> String {
+            ConnectionHistory.describe(outage, now: calendar.date(byAdding: .day, value: days, to: start)!)
+        }
+        let today = text(daysLater: 0)
+        XCTAssertTrue(today.hasSuffix(" · 25 s"))
+        XCTAssertEqual(text(daysLater: 1), "Yesterday \(today)")
+        let older = text(daysLater: 2)
+        XCTAssertTrue(older.hasSuffix(" \(today)"))
+        XCTAssertTrue(older.contains("14"))
+        XCTAssertFalse(older.contains("2026"))
+    }
+
     func testKeepsOnlyTheMostRecent() {
         let h = makeHistory()
         for i in 0..<(ConnectionHistory.maxOutages + 5) { addOutage(h, at: TimeInterval(i) * 1000) }
@@ -210,6 +226,31 @@ final class CandidateInterfaceTests: XCTestCase {
 
     func testNoPrimaryKeepsAllRealInterfaces() {
         XCTAssertEqual(IPAddressProvider.candidateInterfaces(from: ["lo0", "awdl0", "bridge0", "en0"], primary: nil), ["awdl0", "en0"])
+    }
+}
+
+final class GatewayTests: XCTestCase {
+
+    private let services: [[String: Any]] = [
+        ["InterfaceName": "utun7", "Router": "192.168.6.2"],
+        ["InterfaceName": "en0", "Router": "172.20.10.1"],
+    ]
+
+    private func gateway(_ interface: String?, primary: String?) -> String? {
+        IPAddressProvider.gateway(for: interface, primary: primary, primaryRouter: "192.168.6.2", services: services)
+    }
+
+    func testVPNPrimaryShowsTheRouterOfTheShownInterface() {
+        XCTAssertEqual(gateway("en0", primary: "utun7"), "172.20.10.1")
+    }
+
+    func testPrimaryInterfaceOrNoIPv4UsesThePrimaryRouter() {
+        XCTAssertEqual(gateway("en5", primary: "en5"), "192.168.6.2")
+        XCTAssertEqual(gateway(nil, primary: "utun7"), "192.168.6.2")
+    }
+
+    func testUnknownRouterIsNotReplacedByTheTunnels() {
+        XCTAssertNil(gateway("en5", primary: "utun7"))
     }
 }
 
@@ -563,6 +604,7 @@ final class AppStateTests: XCTestCase {
 
         XCTAssertEqual(check(state), .connected)
         XCTAssertEqual(speedTestPaths, [])
+        guard case .metered = state.speedTestMode else { return XCTFail("\(state.speedTestMode)") }
 
         waitForSpeedTest(state) { state.forceRefreshSpeed() }
         XCTAssertEqual(speedTestPaths, ["/__down", "/__up"])
@@ -681,5 +723,75 @@ final class PingHistoryTests: XCTestCase {
         monitor.reset()
         XCTAssertNil(monitor.snapshot.pingMs)
         XCTAssertEqual(monitor.snapshot.pingHistory, [])
+    }
+}
+
+// MARK: - Menu views
+
+final class MenuViewTests: XCTestCase {
+
+    /// Puts `view` in a window, so clicks go through the same coordinate conversions as in the menu.
+    private func host(_ view: NSView) -> NSWindow {
+        let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    private func click(at point: NSPoint, in window: NSWindow) -> NSEvent {
+        NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+
+    func testClickingTheExternalIPCopiesItAndElsewhereOpensWiFiSettings() {
+        let hero = MenuHeroHeaderView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        hero.updateISP("Charter")
+        hero.updateExternalIP("203.0.113.9")
+        let window = host(hero)
+        var copies = 0, opens = 0
+        hero.onCopyExternalIP = { copies += 1 }
+        hero.onOpenWiFiSettings = { opens += 1 }
+
+        let ip = hero.extIPLabel.convert(hero.extIPLabel.bounds, to: nil)
+        hero.mouseDown(with: click(at: NSPoint(x: ip.midX, y: ip.midY), in: window))
+        XCTAssertEqual([copies, opens], [1, 0])
+
+        hero.mouseDown(with: click(at: NSPoint(x: 40, y: 50), in: window))
+        XCTAssertEqual([copies, opens], [1, 1])
+    }
+
+    func testHeroReadsStatusVPNAndAddressAloud() {
+        let hero = MenuHeroHeaderView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        hero.updateNetwork(name: "Home")
+        hero.updateStatus(.blocked)
+        XCTAssertEqual(hero.accessibilityLabel(), "Home, No internet access")
+        hero.updateStatus(.connected)
+        hero.updateVPN(active: true)
+        hero.updateISP("Charter")
+        hero.updateExternalIP("203.0.113.9")
+        XCTAssertEqual(hero.accessibilityLabel(), "Home, Connected, VPN active, Charter, external IP 203.0.113.9")
+    }
+
+    func testOnlyRowsWithSomethingToCopyAreInteractive() {
+        let row = MenuInfoRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 30))
+        row.configure(label: "Probes", value: "1/1 OK", available: true)
+        XCTAssertFalse(row.isInteractive)
+        row.onCopy = {}
+        XCTAssertTrue(row.isInteractive)
+        row.configure(label: "Gateway", value: menuUnavailable, available: false)
+        XCTAssertFalse(row.isInteractive)
+    }
+
+    func testSpeedHintExplainsEmptySpeeds() {
+        func hint(_ mode: AppState.SpeedTestMode, measuring: Bool = false, speeds: Bool = false) -> String {
+            MenuStatsBarView.speedHint(mode, isMeasuring: measuring, hasSpeeds: speeds)
+        }
+        XCTAssertEqual(hint(.automatic), "Click to test")
+        XCTAssertEqual(hint(.metered), "Paused to save data · Click to test")
+        XCTAssertEqual(hint(.metered, measuring: true), "Testing…")
+        XCTAssertEqual(hint(.metered, speeds: true), "Click to test again")
+        XCTAssertEqual(hint(.off), "Speed tests are off")
+        XCTAssertEqual(hint(.offline), "")
     }
 }

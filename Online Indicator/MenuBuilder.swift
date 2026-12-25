@@ -19,10 +19,8 @@ final class MenuBuilder: NSObject {
     private var outageRowView:    MenuInfoRowView?
     private var captivePortalItem: NSMenuItem?
 
-    private var ipv4MenuItem:            NSMenuItem?
-    private var ipv6MenuItem:            NSMenuItem?
-    private var networkSectionSeparator: NSMenuItem?
-    private var networkSectionHeader:    NSMenuItem?
+    private var ipv4MenuItem: NSMenuItem?
+    private var ipv6MenuItem: NSMenuItem?
 
     private let dnsTag = 800
 
@@ -31,7 +29,6 @@ final class MenuBuilder: NSObject {
     private(set) var lastGateway:    String?
     private(set) var lastDNSServers: [String] = []
     private(set) var lastExternalIP: String?
-    private var isVPNActive:         Bool = false
 
     private var renderedDNSServers: [String] = []
 
@@ -43,7 +40,7 @@ final class MenuBuilder: NSObject {
     var onCopyDNS:     ((String) -> Void)?
     var onCopyExternalIP: ((String) -> Void)?
     var onCopyDiagnostics: ((String) -> Void)?
-    /// Builds the text for the "Copy Diagnostics" row (AppDelegate holds the state it needs).
+    /// Builds the text for the DIAGNOSTICS header's Copy button (AppDelegate holds the state it needs).
     var diagnosticsText: (() -> String)?
     var onOpenCaptivePortal: (() -> Void)?
     var onRefreshPing:   (() -> Void)?
@@ -73,8 +70,8 @@ final class MenuBuilder: NSObject {
         m.addItem(heroItem)
 
         // 2. Stats bar
-        // 96 pt: the latency column has a sparkline under its unit label.
-        let stats = MenuStatsBarView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 96))
+        m.addItem(.separator())
+        let stats = MenuStatsBarView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 68))
         stats.onRefresh = { [weak self] in
             self?.onRefreshPing?()
             self?.onRefreshSpeed?()
@@ -88,6 +85,7 @@ final class MenuBuilder: NSObject {
         let portalRow = MenuInfoRowView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: MenuLayout.rowHeight))
         portalRow.configure(label: "Network login required", value: "Sign in", available: true)
         portalRow.helpText = "Open the network login page"
+        portalRow.hoverSymbol = "arrow.up.right"
         portalRow.onCopy = { [weak self] in
             self?.menu.cancelTracking()
             self?.onOpenCaptivePortal?()
@@ -99,12 +97,8 @@ final class MenuBuilder: NSObject {
         m.addItem(portalItem)
 
         // 3. NETWORK section
-        let networkSep = NSMenuItem.separator()
-        networkSectionSeparator = networkSep
-        m.addItem(networkSep)
-        let networkHeader = makeSectionItem(title: "NETWORK")
-        networkSectionHeader = networkHeader
-        m.addItem(networkHeader)
+        m.addItem(.separator())
+        m.addItem(makeSectionItem(title: "NETWORK"))
 
         let ipv4Row = MenuInfoRowView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: MenuLayout.rowHeight))
         ipv4Row.configure(label: "Internal IPv4", value: menuNoValue, available: false)
@@ -130,10 +124,6 @@ final class MenuBuilder: NSObject {
         ipv6MenuItem = ipv6Item
         m.addItem(ipv6Item)
 
-        // 4. ROUTER section
-        m.addItem(.separator())
-        m.addItem(makeSectionItem(title: "ROUTER"))
-
         let gwRow = MenuInfoRowView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: MenuLayout.rowHeight))
         gwRow.configure(label: "Gateway", value: menuNoValue, available: false)
         gwRow.onCopy = { [weak self] in
@@ -154,25 +144,26 @@ final class MenuBuilder: NSObject {
         dnsItem.tag  = dnsTag
         m.addItem(dnsItem)
 
-        // 5. DIAGNOSTICS section
+        // 4. DIAGNOSTICS section
         m.addItem(.separator())
-        m.addItem(makeSectionItem(title: "DIAGNOSTICS"))
-        dnsLookupRowView = addInfoRow(to: m, label: "DNS Lookup")
-        probeRowView     = addInfoRow(to: m, label: "Probes")
-        outageRowView    = addInfoRow(to: m, label: "Last Outage")
-        let diagnosticsRow = addInfoRow(to: m, label: "Diagnostics")
-        diagnosticsRow.configure(label: "Diagnostics", value: "Copy", available: true)
-        diagnosticsRow.helpText = "Copy a diagnostics summary for a bug report"
-        diagnosticsRow.onCopy = { [weak self] in
+        let diagnosticsHeader = makeSectionItem(title: "DIAGNOSTICS")
+        (diagnosticsHeader.view as? MenuSectionLabelView)?.addAction(
+            symbolName: "doc.on.doc", title: "Copy", help: "Copy a diagnostics summary for a bug report"
+        ) { [weak self] in
             guard let self, let text = self.diagnosticsText?() else { return }
             self.copyToPasteboard(text, callback: self.onCopyDiagnostics)
         }
+        m.addItem(diagnosticsHeader)
+        dnsLookupRowView = addInfoRow(to: m, label: "DNS Lookup")
+        probeRowView     = addInfoRow(to: m, label: "Probes")
+        outageRowView    = addInfoRow(to: m, label: "Last Outage")
         resetDNSLookup()
         updateProbe(nil)
         updateLastOutage(nil)
 
-        // 6. Footer
-        let footer = MenuFooterView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 44))
+        // 5. Footer
+        m.addItem(.separator())
+        let footer = MenuFooterView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 33))
         footer.onSettings = { [weak self] in
             self?.menu.cancelTracking()
             // Open after the menu's tracking loop ends, otherwise activation/focus is swallowed.
@@ -201,7 +192,6 @@ final class MenuBuilder: NSObject {
     private func addInfoRow(to menu: NSMenu, label: String) -> MenuInfoRowView {
         let row = MenuInfoRowView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: MenuLayout.rowHeight))
         row.configure(label: label, value: menuNoValue, available: false)
-        row.helpText = "Diagnostic information"
         let item = NSMenuItem()
         item.view = row
         menu.addItem(item)
@@ -299,9 +289,6 @@ final class MenuBuilder: NSObject {
         let showIPv6 = UserDefaults.standard.bool(for: .showInternalIPv6, default: true)
         ipv4MenuItem?.isHidden = !showIPv4
         ipv6MenuItem?.isHidden = !showIPv6
-        let hideSection = !showIPv4 && !showIPv6
-        networkSectionSeparator?.isHidden = hideSection
-        networkSectionHeader?.isHidden    = hideSection
     }
 
     // MARK: - Connection Status
@@ -314,7 +301,7 @@ final class MenuBuilder: NSObject {
 
     func updateExternalIP(_ ip: String?) {
         lastExternalIP = ip
-        heroHeaderView?.updateExternalIP(ip, isVPN: isVPNActive)
+        heroHeaderView?.updateExternalIP(ip)
     }
 
     func updateISP(_ isp: String?) {
@@ -322,8 +309,7 @@ final class MenuBuilder: NSObject {
     }
 
     func updateVPNState(_ active: Bool) {
-        isVPNActive = active
-        heroHeaderView?.updateExternalIP(lastExternalIP, isVPN: active)
+        heroHeaderView?.updateVPN(active: active)
     }
 
     // MARK: - Speed / Ping
@@ -336,7 +322,11 @@ final class MenuBuilder: NSObject {
 
     func setSpeedMeasuring(_ measuring: Bool) {
         isMeasuringSpeed = measuring
-        if measuring { statsBarView?.setUpdating() }
+        statsBarView?.setMeasuring(measuring)
+    }
+
+    func updateSpeedTestMode(_ mode: AppState.SpeedTestMode) {
+        statsBarView?.speedTestMode = mode
     }
 
     func updateSpeedSnapshot(_ snapshot: NetworkSpeedMonitor.Snapshot) {

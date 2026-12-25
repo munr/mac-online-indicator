@@ -1,171 +1,165 @@
 import AppKit
 
-/// Three-column stats bar: DOWN | UP | LATENCY, with fractional auto-layout columns.
+/// Three-column stats bar: DOWN | UP | LATENCY. Under the values, a hint about speed tests spans
+/// the first two columns and a latency sparkline fills the third.
 /// Clicking anywhere refreshes speed and ping.
 final class MenuStatsBarView: MenuHoverView {
 
     var onRefresh: (() -> Void)?
 
-    private let downValueLabel = NSTextField(labelWithString: menuNoValue)
-    private let downUnitLabel  = NSTextField(labelWithString: "")
-    private let upValueLabel   = NSTextField(labelWithString: menuNoValue)
-    private let upUnitLabel    = NSTextField(labelWithString: "")
-    private let pingValueLabel = NSTextField(labelWithString: menuNoValue)
-    private let pingUnitLabel  = NSTextField(labelWithString: "")
-    private let pingSparkline  = SparklineView()
+    var speedTestMode: AppState.SpeedTestMode = .automatic {
+        didSet { updateHint() }
+    }
+
+    private let downLabel     = NSTextField(labelWithString: "")
+    private let upLabel       = NSTextField(labelWithString: "")
+    private let pingLabel     = NSTextField(labelWithString: "")
+    private let hintLabel     = NSTextField(labelWithString: "")
+    private let pingSparkline = SparklineView()
+
+    private var isMeasuring = false
+    private var hasSpeeds   = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         setup()
+        reset()
     }
     required init?(coder: NSCoder) { fatalError() }
 
     private func setup() {
-        wantsLayer       = true
         autoresizingMask = .width
 
-        addSubview(highlightView)
+        hintLabel.font      = .systemFont(ofSize: 10)
+        hintLabel.textColor = .secondaryLabelColor
+
+        let down = makeColumn(header: "DOWN", value: downLabel)
+        let up   = makeColumn(header: "UP", value: upLabel)
+        let ping = makeColumn(header: "LATENCY", value: pingLabel)
+        let speedDivider = makeDivider()
+        let pingDivider  = makeDivider()
+
+        [highlightView, down, up, ping, speedDivider, pingDivider, hintLabel, pingSparkline].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            addSubview($0)
+        }
+
         NSLayoutConstraint.activate([
             highlightView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             highlightView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            highlightView.topAnchor.constraint(equalTo: topAnchor, constant: 1),
-            highlightView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
-        ])
-
-        // Top separator
-        let sep = makeSeparator()
-        addSubview(sep)
-
-        // Configure value and unit labels
-        configure(downValueLabel,  font: .systemFont(ofSize: 22, weight: .semibold))
-        configure(upValueLabel,    font: .systemFont(ofSize: 22, weight: .semibold))
-        configure(pingValueLabel,  font: .systemFont(ofSize: 22, weight: .semibold))
-        configure(downUnitLabel,   font: .systemFont(ofSize: 11, weight: .regular), color: .secondaryLabelColor)
-        configure(upUnitLabel,     font: .systemFont(ofSize: 11, weight: .regular), color: .secondaryLabelColor)
-        configure(pingUnitLabel,   font: .systemFont(ofSize: 11, weight: .regular), color: .secondaryLabelColor)
-
-        // Each column is a vertical stack: header, value, unit — centered horizontally.
-        let col1 = makeColumnStack(header: "DOWN", value: downValueLabel, unit: downUnitLabel)
-        let col2 = makeColumnStack(header: "UP",   value: upValueLabel,   unit: upUnitLabel)
-        let col3 = makeColumnStack(header: "LATENCY", value: pingValueLabel, unit: pingUnitLabel)
-        pingSparkline.translatesAutoresizingMaskIntoConstraints = false
-        col3.addArrangedSubview(pingSparkline)
-
-        let div1 = makeSeparator(vertical: true)
-        let div2 = makeSeparator(vertical: true)
-
-        [col1, col2, col3, div1, div2].forEach { addSubview($0) }
-
-        NSLayoutConstraint.activate([
-            // Top separator
-            sep.leadingAnchor.constraint(equalTo: leadingAnchor),
-            sep.trailingAnchor.constraint(equalTo: trailingAnchor),
-            sep.topAnchor.constraint(equalTo: topAnchor),
-            sep.heightAnchor.constraint(equalToConstant: 1),
+            highlightView.topAnchor.constraint(equalTo: topAnchor),
+            highlightView.bottomAnchor.constraint(equalTo: bottomAnchor),
 
             // Three equal columns
-            col1.leadingAnchor.constraint(equalTo: leadingAnchor),
-            col1.topAnchor.constraint(equalTo: sep.bottomAnchor),
-            col1.bottomAnchor.constraint(equalTo: bottomAnchor),
-            col1.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 1.0 / 3.0),
+            down.leadingAnchor.constraint(equalTo: leadingAnchor),
+            down.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 1.0 / 3.0),
+            up.leadingAnchor.constraint(equalTo: down.trailingAnchor),
+            up.widthAnchor.constraint(equalTo: down.widthAnchor),
+            ping.leadingAnchor.constraint(equalTo: up.trailingAnchor),
+            ping.trailingAnchor.constraint(equalTo: trailingAnchor),
+            down.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            up.topAnchor.constraint(equalTo: down.topAnchor),
+            ping.topAnchor.constraint(equalTo: down.topAnchor),
 
-            col2.leadingAnchor.constraint(equalTo: col1.trailingAnchor),
-            col2.topAnchor.constraint(equalTo: col1.topAnchor),
-            col2.bottomAnchor.constraint(equalTo: col1.bottomAnchor),
-            col2.widthAnchor.constraint(equalTo: col1.widthAnchor),
+            // The first divider stops above the hint, which spans both speed columns.
+            speedDivider.centerXAnchor.constraint(equalTo: down.trailingAnchor),
+            speedDivider.topAnchor.constraint(equalTo: down.topAnchor, constant: 2),
+            speedDivider.bottomAnchor.constraint(equalTo: down.bottomAnchor),
+            speedDivider.widthAnchor.constraint(equalToConstant: 1),
+            pingDivider.centerXAnchor.constraint(equalTo: up.trailingAnchor),
+            pingDivider.topAnchor.constraint(equalTo: speedDivider.topAnchor),
+            pingDivider.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+            pingDivider.widthAnchor.constraint(equalToConstant: 1),
 
-            col3.leadingAnchor.constraint(equalTo: col2.trailingAnchor),
-            col3.topAnchor.constraint(equalTo: col1.topAnchor),
-            col3.bottomAnchor.constraint(equalTo: col1.bottomAnchor),
-            col3.trailingAnchor.constraint(equalTo: trailingAnchor),
-
-            // Vertical dividers
-            div1.leadingAnchor.constraint(equalTo: col1.trailingAnchor),
-            div1.topAnchor.constraint(equalTo: sep.bottomAnchor, constant: 10),
-            div1.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
-            div1.widthAnchor.constraint(equalToConstant: 1),
-
-            div2.leadingAnchor.constraint(equalTo: col2.trailingAnchor),
-            div2.topAnchor.constraint(equalTo: div1.topAnchor),
-            div2.bottomAnchor.constraint(equalTo: div1.bottomAnchor),
-            div2.widthAnchor.constraint(equalToConstant: 1),
+            hintLabel.centerXAnchor.constraint(equalTo: down.trailingAnchor),
+            hintLabel.centerYAnchor.constraint(equalTo: pingSparkline.centerYAnchor),
+            pingSparkline.centerXAnchor.constraint(equalTo: ping.centerXAnchor),
+            pingSparkline.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
         ])
     }
 
-    /// Returns a vertical NSStackView with the header, value, and unit labels centered.
-    private func makeColumnStack(header: String, value: NSTextField, unit: NSTextField) -> NSStackView {
+    private func makeColumn(header: String, value: NSTextField) -> NSStackView {
         let headerLabel = NSTextField(labelWithString: header)
         headerLabel.font      = .systemFont(ofSize: 10, weight: .semibold)
         headerLabel.textColor = .secondaryLabelColor
-        headerLabel.alignment = .center
-        headerLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let col = NSStackView(views: [headerLabel, value, unit])
-        col.orientation  = .vertical
-        col.alignment    = .centerX
-        col.spacing      = 2
-        col.edgeInsets   = NSEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
-        col.translatesAutoresizingMaskIntoConstraints = false
-        return col
+        let column = NSStackView(views: [headerLabel, value])
+        column.orientation = .vertical
+        column.alignment   = .centerX
+        column.spacing     = 1
+        return column
     }
 
-    private func configure(_ field: NSTextField,
-                            font: NSFont,
-                            color: NSColor = .labelColor) {
-        field.font      = font
-        field.textColor = color
-        field.alignment = .center
-        field.translatesAutoresizingMaskIntoConstraints = false
-    }
-
-    private func makeSeparator(vertical: Bool = false) -> NSView {
-        let v = NSView()
-        v.wantsLayer = true
-        v.layer?.backgroundColor = NSColor.separatorColor.cgColor
-        v.translatesAutoresizingMaskIntoConstraints = false
-        return v
+    private func makeDivider() -> NSView {
+        let line = NSBox()
+        line.boxType = .separator
+        return line
     }
 
     // MARK: - Updates
 
     func reset() {
-        downValueLabel.stringValue = menuNoValue; downUnitLabel.stringValue = ""
-        upValueLabel.stringValue   = menuNoValue; upUnitLabel.stringValue   = ""
-        pingValueLabel.stringValue = menuNoValue; pingUnitLabel.stringValue = ""
-        pingSparkline.values = []
+        updateSpeed(download: nil, upload: nil)
+        updatePing(nil)
+        updatePingHistory([])
+    }
+
+    func setMeasuring(_ measuring: Bool) {
+        isMeasuring = measuring
+        if measuring {
+            show("…", in: downLabel)
+            show("…", in: upLabel)
+        }
+        updateHint()
     }
 
     func updatePingHistory(_ values: [Double]) {
         pingSparkline.values = values
     }
 
-    func setUpdating() {
-        downValueLabel.stringValue = "…"; downUnitLabel.stringValue = ""
-        upValueLabel.stringValue   = "…"; upUnitLabel.stringValue   = ""
-    }
-
     func updatePing(_ ms: Double?) {
-        if let ms {
-            pingValueLabel.stringValue = String(format: "%.0f", ms)
-            pingUnitLabel.stringValue  = "ms"
-        } else {
-            pingValueLabel.stringValue = menuNoValue
-            pingUnitLabel.stringValue  = ""
-        }
+        if let ms { show(String(format: "%.0f", ms), "ms", in: pingLabel) } else { show(menuNoValue, in: pingLabel) }
     }
 
     func updateSpeed(download: Double?, upload: Double?) {
-        if let dl = download {
-            let (v, u) = formatSpeed(dl)
-            downValueLabel.stringValue = v; downUnitLabel.stringValue = u
-        } else {
-            downValueLabel.stringValue = menuNoValue; downUnitLabel.stringValue = ""
+        for (speed, label) in [(download, downLabel), (upload, upLabel)] {
+            if let speed {
+                let (value, unit) = formatSpeed(speed)
+                show(value, unit, in: label)
+            } else {
+                show(menuNoValue, in: label)
+            }
         }
-        if let ul = upload {
-            let (v, u) = formatSpeed(ul)
-            upValueLabel.stringValue = v; upUnitLabel.stringValue = u
-        } else {
-            upValueLabel.stringValue = menuNoValue; upUnitLabel.stringValue = ""
+        hasSpeeds = download != nil || upload != nil
+        updateHint()
+    }
+
+    /// Value and unit on one line, e.g. "243 ms".
+    private func show(_ value: String, _ unit: String = "", in label: NSTextField) {
+        let text = NSMutableAttributedString(string: value, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold), .foregroundColor: NSColor.labelColor,
+        ])
+        if !unit.isEmpty {
+            text.append(NSAttributedString(string: " \(unit)", attributes: [
+                .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+        }
+        label.attributedStringValue = text
+    }
+
+    private func updateHint() {
+        hintLabel.stringValue = Self.speedHint(speedTestMode, isMeasuring: isMeasuring, hasSpeeds: hasSpeeds)
+    }
+
+    /// Says why the speeds are empty and what a click does.
+    static func speedHint(_ mode: AppState.SpeedTestMode, isMeasuring: Bool, hasSpeeds: Bool) -> String {
+        switch mode {
+        case .off:                      return "Speed tests are off"
+        case .offline:                  return ""
+        case _ where isMeasuring:       return "Testing…"
+        case _ where hasSpeeds:         return "Click to test again"
+        case .metered:                  return "Paused to save data · Click to test"
+        case .automatic:                return "Click to test"
         }
     }
 
@@ -186,11 +180,15 @@ final class MenuStatsBarView: MenuHoverView {
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
 
     override func accessibilityLabel() -> String? {
-        let ping     = pingValueLabel.stringValue == menuNoValue ? "latency unavailable" : "latency \(pingValueLabel.stringValue) \(pingUnitLabel.stringValue)"
-        let download = downValueLabel.stringValue == menuNoValue ? "download unavailable" : "download \(downValueLabel.stringValue) \(downUnitLabel.stringValue)"
-        let upload   = upValueLabel.stringValue   == menuNoValue ? "upload unavailable"   : "upload \(upValueLabel.stringValue) \(upUnitLabel.stringValue)"
-        return "\(download), \(upload), \(ping)"
+        let values = [("download", downLabel), ("upload", upLabel), ("latency", pingLabel)].map { name, label in
+            "\(name) \(label.stringValue == menuNoValue ? "unavailable" : label.stringValue)"
+        }
+        return (values + [hintLabel.stringValue]).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     override func accessibilityHelp() -> String? { "Click to refresh speed and latency" }
+    override func accessibilityPerformPress() -> Bool {
+        onRefresh?()
+        return true
+    }
 }

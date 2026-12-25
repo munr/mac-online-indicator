@@ -68,18 +68,19 @@ NetworkMonitor (NWPathMonitor)
 
 The menu is a custom card-style layout built entirely with view-backed `NSMenuItem`s:
 
-1. **Hero header** (`MenuHeroHeaderView`) — shows connection status, WiFi name + RSSI, external IP, ISP, VPN badge
-2. **Stats bar** (`MenuStatsBarView`) — ping, download Mbps, upload Mbps, and a latency `SparklineView` fed by `Snapshot.pingHistory` (last 20 pings, cleared on a Wi-Fi network change); tapping triggers a manual refresh
-3. **NETWORK section** — Internal IPv4, Internal IPv6 (static rows, updated via stored `MenuInfoRowView?` references)
-4. **ROUTER section** — Gateway (static), DNS entries (dynamic, tag = `dnsTag = 800`)
-5. **DIAGNOSTICS section** — DNS Lookup, Probes (per-target summary), Last Outage (static rows, updated via stored `MenuInfoRowView?` references), and Copy Diagnostics. That row copies `DiagnosticsReport.text`, built by `AppDelegate` from the latest probe, DNS, speed and address values via `MenuBuilder.diagnosticsText`. The report deliberately omits external/internal IPs and the SSID; timestamps are ISO 8601 UTC so the golden test is stable.
-6. **Footer** (`MenuFooterView`) — Settings and Quit buttons
+1. **Hero header** (`MenuHeroHeaderView`) — the current status icon (same symbol and colour as the menu bar, from `StatusIconRenderer.symbol(for:)`) inside the RSSI ring, network name, status in words + VPN badge, ISP, external IP. Clicking the IP copies it; anywhere else opens Wi-Fi settings
+2. **Stats bar** (`MenuStatsBarView`) — ping, download Mbps, upload Mbps, a hint about speed tests under the two speeds (`speedHint`, from `AppState.speedTestMode`), and a latency `SparklineView` fed by `Snapshot.pingHistory` (last 20 pings, cleared on a Wi-Fi network change); tapping triggers a manual refresh
+3. **NETWORK section** — Internal IPv4, Internal IPv6, Gateway (static rows, updated via stored `MenuInfoRowView?` references), DNS entries (dynamic, tag = `dnsTag = 800`)
+4. **DIAGNOSTICS section** — DNS Lookup, Probes (per-target summary), Last Outage (static rows with nothing to click), and a Copy button in the section header. It copies `DiagnosticsReport.text`, built by `AppDelegate` from the latest probe, DNS, speed and address values via `MenuBuilder.diagnosticsText`. The report deliberately omits external/internal IPs and the SSID; timestamps are ISO 8601 UTC so the golden test is stable.
+5. **Footer** (`MenuFooterView`) — Settings and Quit buttons
 
-A hidden-by-default "Network login required → Sign in" row sits under the stats bar and is shown when a captive portal is detected. `MenuInfoRowView.onCopy` is the generic click action (copy for IP rows, open login page for the portal row); set `helpText` to match.
+All horizontal dividers are `NSMenuItem.separator()`, so they line up; don't draw them inside views.
+
+A hidden-by-default "Network login required → Sign in" row sits under the stats bar and is shown when a captive portal is detected. `MenuInfoRowView.onCopy` is the generic click action (copy for IP rows, open login page for the portal row); set `helpText` and `hoverSymbol` to match. A row without `onCopy`, or with an unavailable value, is plain text: no hover highlight, not a button to VoiceOver.
 
 `MenuBuilder` builds the `NSMenu` once. Static rows are updated via stored view references. DNS uses integer tag `dnsTag = 800` so rows can be removed and re-inserted without rebuilding the full menu. There is no `knownNetworksTag`.
 
-`IPAddressProvider.current()` is called on every connectivity check cycle, again when a probe completes (so the icon reflects the latest SSID/VPN state), and on every menu open (`menuWillOpen`). Addresses come from the interface carrying the primary route (`State:/Network/Global/IPv4`), falling back to any non-virtual interface.
+`IPAddressProvider.current()` is called on every connectivity check cycle, again when a probe completes (so the icon reflects the latest SSID/VPN state), and on every menu open (`menuWillOpen`). Addresses come from the interface carrying the primary route (`State:/Network/Global/IPv4`), falling back to any non-virtual interface. The gateway is that same interface's router (`IPAddressProvider.gateway`), not the VPN tunnel's; DNS is whatever resolver the system is using.
 
 ### External data
 
