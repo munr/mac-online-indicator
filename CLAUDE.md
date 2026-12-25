@@ -58,7 +58,7 @@ NetworkMonitor (NWPathMonitor)
 ```
 
 `AppState` also owns a `NetworkSpeedMonitor` (download/upload/ping) and tracks `isVPNActive`.
-`NetworkMonitor` is not read until its first path update (`currentPath` is `unsatisfied` right after `start()`), so the startup check runs from that first callback. `AppState` owns the timer (default 30 s, configurable) and debounces rapid `NetworkMonitor` path changes (1 s). Settings changes call `AppState.restart()` to reset the timer and probe immediately.
+`NetworkMonitor` is not read until its first path update (`currentPath` is `unsatisfied` right after `start()`), so the startup check runs from that first callback. `AppState` owns the timer (default 30 s, configurable) and debounces rapid `NetworkMonitor` path changes (1 s); waking from sleep (`NSWorkspace.didWakeNotification`) goes through the same debounce. Settings changes call `AppState.restart()` to reset the timer and probe immediately.
 
 **Probe targets:** the `pingURL` setting holds up to 5 comma/whitespace-separated URLs (`ConnectivityChecker.parseTargets`); empty means `captive.apple.com`. All are probed in parallel; the app is *connected* if any succeeds, and `ProbeResult` records which failed. A 2xx/3xx answer from any `captive.apple.com` URL (matched by host) without "Success" in the body is flagged as a captive portal (`ProbeResult.captivePortal`). `checkOutboundConnection` must be called on the main thread and delivers its result on the main thread.
 
@@ -99,7 +99,7 @@ Caches are invalidated on WiFi drop or VPN state change.
 
 ### Icon customisation
 
-`IconPreferences` stores per-status slots (SF Symbol name, color, text label, label-enabled flag) in `UserDefaults` under composite keys like `iconSymbol.connected`. Keys are built from registered prefixes in `UserDefaultsKeys.swift` plus a per-status suffix (`connected`, `blocked`, `noNetwork`).
+`IconPreferences` stores per-status slots (SF Symbol name, color, text label, label-enabled flag) in `UserDefaults` under composite keys like `iconSymbol.connected`. Keys are built from registered prefixes in `UserDefaultsKeys.swift` plus a per-status suffix (`connected`, `blocked`, `noNetwork`). Every icon set (`iconSets` in `SymbolBrowserView.swift`) must give each state its own symbol, not just its own colour; a test enforces it. When a set's symbols change, add the old→new mapping to `IconPreferences.retiredSets` so saved choices migrate at launch (`migrateRetiredSets`).
 
 `StatusIconRenderer.render(for:wifiName:isVPNActive:)` is stateless — it reads `IconPreferences` and returns an `Output` with a tinted `NSImage` (and an optional `NSAttributedString` for text-label mode), a tooltip, and an accessibility label. When `isVPNActive` is true, a `lock.shield.fill` badge is composited onto the icon. `AppDelegate.applyIcon` consumes this output and sets it on the `NSStatusItem.button`.
 

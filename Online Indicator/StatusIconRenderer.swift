@@ -29,7 +29,7 @@ struct StatusIconRenderer {
         } else {
             switch status {
             case .connected: symbolName = "wifi";       color = .systemGreen
-            case .blocked:   symbolName = "wifi";       color = .systemYellow
+            case .blocked:   symbolName = "wifi.exclamationmark"; color = .systemYellow
             case .noNetwork: symbolName = "wifi.slash"; color = .systemRed
             }
         }

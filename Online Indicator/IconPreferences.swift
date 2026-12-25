@@ -10,9 +10,40 @@ struct IconPreferences {
         var menuLabel: String
         var menuLabelEnabled: Bool
 
-        static let defaultConnected = Slot(symbolName: "wifi", color: .systemGreen,  menuLabel: "", menuLabelEnabled: false)
-        static let defaultBlocked   = Slot(symbolName: "wifi", color: .systemYellow, menuLabel: "", menuLabelEnabled: false)
-        static let defaultNoNetwork = Slot(symbolName: "wifi.slash",       color: .systemRed,    menuLabel: "", menuLabelEnabled: false)
+        static let defaultConnected = Slot(symbolName: "wifi",                 color: .systemGreen,  menuLabel: "", menuLabelEnabled: false)
+        static let defaultBlocked   = Slot(symbolName: "wifi.exclamationmark", color: .systemYellow, menuLabel: "", menuLabelEnabled: false)
+        static let defaultNoNetwork = Slot(symbolName: "wifi.slash",           color: .systemRed,    menuLabel: "", menuLabelEnabled: false)
+    }
+
+    private static let allStatuses: [AppState.ConnectionStatus] = [.connected, .blocked, .noNetwork]
+
+    // MARK: - Migration
+
+    /// Old symbols (connected, blocked, no network) of icon sets that told states apart by colour alone,
+    /// and what they became, so every state also has its own shape.
+    private static let retiredSets: [(old: [String], new: [String])] = [
+        (["wifi", "wifi", "wifi.slash"],                ["wifi", "wifi.exclamationmark", "wifi.slash"]),
+        (["bolt.fill", "bolt.fill", "bolt.slash"],      ["bolt.fill", "bolt.trianglebadge.exclamationmark", "bolt.slash"]),
+        (["globe", "globe", "wifi.slash"],              ["globe", "exclamationmark.triangle", "wifi.slash"]),
+        (["circle.fill", "circle.fill", "circle.fill"], ["circle.fill", "circle.lefthalf.filled", "circle"]),
+        (["cloud.fill", "cloud", "cloud.fill"],         ["cloud.fill", "cloud", "icloud.slash"]),
+        (["heart.fill", "heart.fill", "heart.slash"],   ["heart.fill", "heart", "heart.slash"]),
+        (["flag.fill", "flag.fill", "flag.slash"],      ["flag.fill", "flag", "flag.slash"]),
+    ]
+
+    /// The replacement symbols if `current` (connected, blocked, no network) is a retired set, else nil.
+    static func migratedSymbols(for current: [String]) -> [String]? {
+        retiredSets.first { $0.old == current }?.new
+    }
+
+    /// Moves a saved retired icon set to its new symbols, keeping colours and labels. Safe to call on every launch.
+    static func migrateRetiredSets() {
+        guard let new = migratedSymbols(for: allStatuses.map { slot(for: $0).symbolName }) else { return }
+        for (status, symbol) in zip(allStatuses, new) {
+            var s = slot(for: status)
+            s.symbolName = symbol
+            save(s, for: status)
+        }
     }
 
     // MARK: - Read
@@ -44,7 +75,7 @@ struct IconPreferences {
     // MARK: - Reset
 
     static func resetAll() {
-        for status in [AppState.ConnectionStatus.connected, .blocked, .noNetwork] {
+        for status in allStatuses {
             let suffix = storageSuffix(for: status)
             UserDefaults.standard.removeObject(forKey: compositeKey(.iconSymbolPrefix,       suffix: suffix))
             UserDefaults.standard.removeObject(forKey: compositeKey(.iconColorPrefix,        suffix: suffix))

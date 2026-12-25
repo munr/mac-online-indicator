@@ -26,21 +26,21 @@ struct IconSet: Identifiable {
 // MARK: - Predefined Sets
 
 let iconSets: [IconSet] = [
-    IconSet(name: "WiFi",    connectedSymbol: "wifi",                              blockedSymbol: "wifi",                             noNetworkSymbol: "wifi.slash"),
-    IconSet(name: "Lock",    connectedSymbol: "lock.open.fill",                    blockedSymbol: "lock.fill",                        noNetworkSymbol: "lock.slash"),
-    IconSet(name: "Bolt",    connectedSymbol: "bolt.fill",                         blockedSymbol: "bolt.fill",                        noNetworkSymbol: "bolt.slash"),
-    IconSet(name: "Signals", connectedSymbol: "antenna.radiowaves.left.and.right", blockedSymbol: "dot.radiowaves.left.and.right",     noNetworkSymbol: "wifi.slash"),
-    IconSet(name: "Globe",   connectedSymbol: "globe",                             blockedSymbol: "globe",                            noNetworkSymbol: "wifi.slash"),
-    IconSet(name: "Minimal", connectedSymbol: "circle.fill",                       blockedSymbol: "circle.fill",                      noNetworkSymbol: "circle.fill"),
-    IconSet(name: "Eye",     connectedSymbol: "eye.fill",                          blockedSymbol: "eye.trianglebadge.exclamationmark", noNetworkSymbol: "eye.slash"),
-    IconSet(name: "Cloud",   connectedSymbol: "cloud.fill",                        blockedSymbol: "cloud",                            noNetworkSymbol: "cloud.fill"),
-    IconSet(name: "Network", connectedSymbol: "network",                           blockedSymbol: "network.badge.shield.half.filled",  noNetworkSymbol: "network.slash"),
-    IconSet(name: "Heart",   connectedSymbol: "heart.fill",                        blockedSymbol: "heart.fill",                       noNetworkSymbol: "heart.slash"),
-    IconSet(name: "Bell",    connectedSymbol: "bell.fill",                         blockedSymbol: "bell.badge",                       noNetworkSymbol: "bell.slash"),
-    IconSet(name: "Flag",    connectedSymbol: "flag.fill",                         blockedSymbol: "flag.fill",                        noNetworkSymbol: "flag.slash"),
-    IconSet(name: "Power",   connectedSymbol: "power.circle.fill",                 blockedSymbol: "powerplug.fill",                   noNetworkSymbol: "power"),
-    IconSet(name: "Hands",   connectedSymbol: "hand.thumbsup.fill",                blockedSymbol: "hand.raised.fill",                 noNetworkSymbol: "hand.thumbsdown.fill"),
-    IconSet(name: "Star",    connectedSymbol: "star.fill",                         blockedSymbol: "star.leadinghalf.filled",           noNetworkSymbol: "star.slash.fill"),
+    IconSet(name: "WiFi",    connectedSymbol: "wifi",                               blockedSymbol: "wifi.exclamationmark",                noNetworkSymbol: "wifi.slash"),
+    IconSet(name: "Lock",    connectedSymbol: "lock.open.fill",                     blockedSymbol: "lock.fill",                           noNetworkSymbol: "lock.slash"),
+    IconSet(name: "Bolt",    connectedSymbol: "bolt.fill",                          blockedSymbol: "bolt.trianglebadge.exclamationmark",  noNetworkSymbol: "bolt.slash"),
+    IconSet(name: "Signals", connectedSymbol: "antenna.radiowaves.left.and.right",  blockedSymbol: "dot.radiowaves.left.and.right",       noNetworkSymbol: "wifi.slash"),
+    IconSet(name: "Globe",   connectedSymbol: "globe",                              blockedSymbol: "exclamationmark.triangle",            noNetworkSymbol: "wifi.slash"),
+    IconSet(name: "Minimal", connectedSymbol: "circle.fill",                        blockedSymbol: "circle.lefthalf.filled",              noNetworkSymbol: "circle"),
+    IconSet(name: "Eye",     connectedSymbol: "eye.fill",                           blockedSymbol: "eye.trianglebadge.exclamationmark",   noNetworkSymbol: "eye.slash"),
+    IconSet(name: "Cloud",   connectedSymbol: "cloud.fill",                         blockedSymbol: "cloud",                               noNetworkSymbol: "icloud.slash"),
+    IconSet(name: "Network", connectedSymbol: "network",                            blockedSymbol: "network.badge.shield.half.filled",    noNetworkSymbol: "network.slash"),
+    IconSet(name: "Heart",   connectedSymbol: "heart.fill",                         blockedSymbol: "heart",                               noNetworkSymbol: "heart.slash"),
+    IconSet(name: "Bell",    connectedSymbol: "bell.fill",                          blockedSymbol: "bell.badge",                          noNetworkSymbol: "bell.slash"),
+    IconSet(name: "Flag",    connectedSymbol: "flag.fill",                          blockedSymbol: "flag",                                noNetworkSymbol: "flag.slash"),
+    IconSet(name: "Power",   connectedSymbol: "power.circle.fill",                  blockedSymbol: "powerplug.fill",                      noNetworkSymbol: "power"),
+    IconSet(name: "Hands",   connectedSymbol: "hand.thumbsup.fill",                 blockedSymbol: "hand.raised.fill",                    noNetworkSymbol: "hand.thumbsdown.fill"),
+    IconSet(name: "Star",    connectedSymbol: "star.fill",                          blockedSymbol: "star.leadinghalf.filled",             noNetworkSymbol: "star.slash.fill"),
 ]
 
 // MARK: - Icon Set Picker (modal sheet)

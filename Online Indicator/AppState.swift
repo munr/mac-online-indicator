@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 final class AppState {
 
@@ -60,6 +60,14 @@ final class AppState {
         }
 
         networkMonitor.startMonitoring()
+
+        // After sleep the icon would show the pre-sleep status until the next path update or timer
+        // tick. Debounced, since the network often changes right at wake too.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.debouncedImmediateCheck()
+        }
 
         speedMonitor.snapshotHandler = { [weak self] snapshot in
             self?.speedSnapshotHandler?(snapshot)
