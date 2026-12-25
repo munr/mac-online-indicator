@@ -39,10 +39,17 @@ Pick from 15 ready-made icon sets — WiFi, Lock, Signals, Globe, Network, and m
 A card-style dropdown gives you a full picture of your connection the moment you click:
 
 - **Hero header** — your Wi-Fi network name, ISP name, and external IP address, all in one place
-- **Speed & latency bar** — live download speed, upload speed, and latency
+- **Speed & latency bar** — live download speed, upload speed, and latency, with a small trend line of recent latency
 - **Network details** — your local IPv4 and IPv6 addresses, one tap to copy either
 - **Router & DNS** — your default gateway (router) IP and active DNS server addresses
+- **Diagnostics** — DNS lookup time, probe results, your last outage, and a one-click **Copy Diagnostics** summary to paste into a support ticket (it leaves out your IP addresses and Wi-Fi name)
 - **Settings & Quit** — a clean two-button footer to jump straight to preferences or exit
+
+🕒 **Outage history** <br>
+Every outage of 10 seconds or more is remembered across restarts. The menu shows the latest one and how many happened today; Settings → Monitoring lists the last 20.
+
+⌨️ **Keyboard shortcut** <br>
+Turn on ⌃⌥⌘O in Settings → General to open the menu from anywhere.
 
 📶 **Wi-Fi signal ring** <br>
 A colour-coded ring around the menu bar icon reflects your Wi-Fi signal strength in real time — green for strong, yellow, orange, or red as signal drops.
@@ -96,7 +103,7 @@ Then open the app normally.
 Online Indicator writes what it sees (status changes, failed checks, DNS failures, speed test results) to the macOS log. To include the last hour in a bug report, run this in Terminal and attach the output:
 
 ```bash
-log show --last 1h --info --predicate 'subsystem == "com.munr.onlineindicator"'
+/usr/bin/log show --last 1h --info --predicate 'subsystem == "com.munr.onlineindicator"'
 ```
 
 IP addresses, Wi-Fi names and the URLs you check are redacted as `<private>`.

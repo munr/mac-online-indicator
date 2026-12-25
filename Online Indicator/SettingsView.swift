@@ -34,6 +34,8 @@ struct SettingsView: View {
     @AppStorage(UserDefaults.Key.notifyOnStatusChange.rawValue) private var notifyOnStatusChange = false
     @AppStorage(UserDefaults.Key.fetchExternalInfo.rawValue) private var fetchExternalInfo = true
     @AppStorage(UserDefaults.Key.runSpeedTests.rawValue) private var runSpeedTests = true
+    @AppStorage(UserDefaults.Key.globalShortcutEnabled.rawValue) private var globalShortcutEnabled = false
+    @State private var outages: [Outage] = []
 
     // MARK: - Icon set helpers
 
@@ -106,6 +108,18 @@ struct SettingsView: View {
                             Button("Check for Updates…") { checkForSparkleUpdates() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                        }
+
+                        Divider().padding(.leading, 56)
+
+                        SettingsRow(
+                            icon: "keyboard.fill",
+                            iconColor: .gray,
+                            title: "Keyboard Shortcut",
+                            subtitle: "Press \(HotKey.openMenuDisplay) anywhere to open the menu",
+                            onTap: { globalShortcutEnabled.toggle() }
+                        ) {
+                            Toggle("", isOn: $globalShortcutEnabled).labelsHidden()
                         }
                     }
                 }
@@ -346,6 +360,42 @@ struct SettingsView: View {
                                 }
                         }
                     }
+
+                    SettingsSection(title: "Outage History") {
+                        if outages.isEmpty {
+                            Text("No outages recorded yet")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                        } else {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(Array(outages.enumerated()), id: \.offset) { _, outage in
+                                    Text(ConnectionHistory.describe(outage))
+                                        .font(.system(size: 12, design: .monospaced))
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+
+                            Divider()
+
+                            HStack {
+                                Text("Outages of \(Int(ConnectionHistory.minimumOutage)) s or more; the last \(ConnectionHistory.maxOutages) are kept")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Clear") {
+                                    ConnectionHistory.shared.clear()
+                                    outages = []
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                        }
+                    }
                 }
 
                 footerView
@@ -360,10 +410,12 @@ struct SettingsView: View {
             isLaunchEnabled = LoginItemManager.shared.isEnabled()
             intervalText    = formatInterval(interval)
             pingURL         = UserDefaults.standard.string(for: .pingURL) ?? ""
+            outages         = ConnectionHistory.shared.outages
             resolveSelectedSet()
         }
         .onReceive(NotificationCenter.default.publisher(for: .settingsWindowDidBecomeKey)) { _ in
             isLaunchEnabled = LoginItemManager.shared.isEnabled()
+            outages         = ConnectionHistory.shared.outages
             resolveSelectedSet()
         }
         .alert("Launch at Login Failed", isPresented: Binding(
