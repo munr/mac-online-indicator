@@ -27,7 +27,6 @@ struct IPAddressProvider {
         let store = SCDynamicStoreCreate(nil, "OnlineIndicator" as CFString, nil, nil)
         let ipv4State = store.flatMap { SCDynamicStoreCopyValue($0, "State:/Network/Global/IPv4" as CFString) } as? [String: Any]
         let dnsState  = store.flatMap { SCDynamicStoreCopyValue($0, "State:/Network/Global/DNS" as CFString) } as? [String: Any]
-        result.gateway    = ipv4State?["Router"] as? String
         result.dnsServers = dnsState?["ServerAddresses"] as? [String] ?? []
 
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
@@ -53,7 +52,9 @@ struct IPAddressProvider {
             }
         }
 
-        let active = candidateInterfaces(from: seenNames, primary: ipv4State?["PrimaryInterface"] as? String)
+        let primary = ipv4State?["PrimaryInterface"] as? String
+        let active = candidateInterfaces(from: seenNames, primary: primary)
+        var ipv4Interface: String?
 
         var ipv6Candidates: [String] = []
         ptr = ifaddr
@@ -73,6 +74,7 @@ struct IPAddressProvider {
                                   &hostname, socklen_t(hostname.count),
                                   nil, 0, NI_NUMERICHOST) == 0 else { continue }
                 result.ipv4 = String(cString: hostname)
+                ipv4Interface = name
             }
 
             if family == UInt8(AF_INET6) {
@@ -88,6 +90,13 @@ struct IPAddressProvider {
             }
         }
         result.ipv6 = preferredIPv6(from: ipv6Candidates)
+
+        let services = store.flatMap {
+            SCDynamicStoreCopyMultiple($0, nil, ["State:/Network/Service/[^/]+/IPv4"] as CFArray)
+        } as? [String: [String: Any]] ?? [:]
+        result.gateway = gateway(for: ipv4Interface, primary: primary,
+                                 primaryRouter: ipv4State?["Router"] as? String,
+                                 services: Array(services.values))
 
         return result
     }
@@ -108,6 +117,15 @@ struct IPAddressProvider {
         let real = Set(names.filter { name in !excluded.contains { name.hasPrefix($0) } })
         if let primary, real.contains(primary) { return [primary] }
         return real
+    }
+
+    /// The router of the interface whose IPv4 address is shown, so the two rows describe the same
+    /// network. With a full-tunnel VPN the primary route's router is the tunnel's, not that one, so
+    /// it's looked up in `services` (the `State:/Network/Service/<id>/IPv4` values) instead.
+    static func gateway(for interface: String?, primary: String?, primaryRouter: String?,
+                        services: [[String: Any]]) -> String? {
+        guard let interface, interface != primary else { return primaryRouter }
+        return services.first { $0["InterfaceName"] as? String == interface && $0["Router"] != nil }?["Router"] as? String
     }
 
     /// First global address; falls back to a link-local (`fe80::`) one only if that's all there is,

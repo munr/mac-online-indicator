@@ -19,13 +19,6 @@ final class MenuFooterView: NSView {
         wantsLayer       = true
         autoresizingMask = .width
 
-        // Top separator
-        let sep = NSView()
-        sep.wantsLayer = true
-        sep.layer?.backgroundColor = NSColor.separatorColor.cgColor
-        sep.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(sep)
-
         let settingsBtn = makeFooterButton(
             symbolName: "sun.min",
             title: "Settings",
@@ -41,31 +34,25 @@ final class MenuFooterView: NSView {
         )
 
         // Vertical divider
-        let divider = NSView()
-        divider.wantsLayer = true
-        divider.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        let divider = NSBox()
+        divider.boxType = .separator
         divider.translatesAutoresizingMaskIntoConstraints = false
         addSubview(divider)
 
         NSLayoutConstraint.activate([
-            sep.leadingAnchor.constraint(equalTo: leadingAnchor),
-            sep.trailingAnchor.constraint(equalTo: trailingAnchor),
-            sep.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            sep.heightAnchor.constraint(equalToConstant: 1),
-
             settingsBtn.leadingAnchor.constraint(equalTo: leadingAnchor),
-            settingsBtn.topAnchor.constraint(equalTo: sep.bottomAnchor),
+            settingsBtn.topAnchor.constraint(equalTo: topAnchor),
             settingsBtn.bottomAnchor.constraint(equalTo: bottomAnchor),
             settingsBtn.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.5),
 
             divider.leadingAnchor.constraint(equalTo: settingsBtn.trailingAnchor),
-            divider.topAnchor.constraint(equalTo: sep.bottomAnchor, constant: 8),
+            divider.topAnchor.constraint(equalTo: topAnchor, constant: 8),
             divider.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
             divider.widthAnchor.constraint(equalToConstant: 1),
 
             quitBtn.leadingAnchor.constraint(equalTo: divider.trailingAnchor),
             quitBtn.trailingAnchor.constraint(equalTo: trailingAnchor),
-            quitBtn.topAnchor.constraint(equalTo: sep.bottomAnchor),
+            quitBtn.topAnchor.constraint(equalTo: topAnchor),
             quitBtn.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }
@@ -75,8 +62,8 @@ final class MenuFooterView: NSView {
     private func makeFooterButton(symbolName: String,
                                    title: String,
                                    tintColor: NSColor,
-                                   action: @escaping () -> Void) -> MenuFooterButtonView {
-        let btn = MenuFooterButtonView(symbolName: symbolName, title: title, tintColor: tintColor)
+                                   action: @escaping () -> Void) -> MenuTextButtonView {
+        let btn = MenuTextButtonView(symbolName: symbolName, title: title, tintColor: tintColor)
         btn.onTap = action
         btn.translatesAutoresizingMaskIntoConstraints = false
         addSubview(btn)
@@ -84,17 +71,18 @@ final class MenuFooterView: NSView {
     }
 }
 
-// MARK: - MenuFooterButtonView
+// MARK: - MenuTextButtonView
 
-/// A single button cell inside `MenuFooterView`. The icon is embedded as an
+/// A clickable icon + title: the footer's buttons and the section headers' action. The icon is embedded as an
 /// `NSTextAttachment` in the label's attributed string so it baseline-aligns
 /// with the text automatically, avoiding SF Symbol template whitespace issues.
-private final class MenuFooterButtonView: MenuHoverView {
+final class MenuTextButtonView: MenuHoverView {
 
     var onTap: (() -> Void)?
 
-    init(symbolName: String, title: String, tintColor: NSColor) {
+    init(symbolName: String, title: String, tintColor: NSColor, fontSize: CGFloat = 13) {
         super.init(frame: .zero)
+        setAccessibilityLabel(title)
 
         addSubview(highlightView)
         NSLayoutConstraint.activate([
@@ -104,8 +92,8 @@ private final class MenuFooterButtonView: MenuHoverView {
             highlightView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
         ])
 
-        let font = NSFont.systemFont(ofSize: 13)
-        let iconSize: CGFloat = 13
+        let font = NSFont.systemFont(ofSize: fontSize)
+        let iconSize = fontSize
 
         // Use paletteColors to tint the SF Symbol — consistent with StatusIconRenderer.
         let symConfig = NSImage.SymbolConfiguration(pointSize: iconSize, weight: .regular)
@@ -132,10 +120,20 @@ private final class MenuFooterButtonView: MenuHoverView {
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: centerXAnchor),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            widthAnchor.constraint(greaterThanOrEqualTo: label.widthAnchor, constant: 20),
         ])
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override func mouseDown(with event: NSEvent) { onTap?() }
+
+    // MARK: - Accessibility
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityPerformPress() -> Bool {
+        onTap?()
+        return onTap != nil
+    }
 }

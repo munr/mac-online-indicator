@@ -52,15 +52,15 @@ final class ConnectionHistory {
     /// Menu text: "Since 14:02" while offline, "14:02 · 3 min" after recovery (with a count when
     /// there was more than one today), nil if none yet.
     func summary(now: Date = Date()) -> String? {
-        if let start = outageStart { return "Since \(Self.time(start))" }
+        if let start = outageStart { return "Since \(Self.time(start, now: now))" }
         guard let last = outages.first else { return nil }
         let today = outages.filter { Calendar.current.isDate($0.start, inSameDayAs: now) }.count
-        return Self.describe(last) + (today > 1 ? " (\(today) today)" : "")
+        return Self.describe(last, now: now) + (today > 1 ? " (\(today) today)" : "")
     }
 
-    /// "14:02 · 3 min", with the date when it wasn't today.
-    static func describe(_ outage: Outage) -> String {
-        "\(time(outage.start)) · \(duration(outage.duration))"
+    /// "14:02 · 3 min", with "Yesterday" or the date when it wasn't today.
+    static func describe(_ outage: Outage, now: Date = Date()) -> String {
+        "\(time(outage.start, now: now)) · \(duration(outage.duration))"
     }
 
     static func duration(_ interval: TimeInterval) -> String {
@@ -74,9 +74,12 @@ final class ConnectionHistory {
         defaults.set(outages.map { [$0.start.timeIntervalSince1970, $0.end.timeIntervalSince1970] }, for: .outageHistory)
     }
 
-    private static func time(_ date: Date) -> String {
-        Calendar.current.isDateInToday(date)
-            ? date.formatted(date: .omitted, time: .shortened)
-            : date.formatted(date: .abbreviated, time: .shortened)
+    private static func time(_ date: Date, now: Date) -> String {
+        let calendar = Calendar.current
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday \(time)" }
+        return "\(date.formatted(.dateTime.month(.abbreviated).day())) \(time)"
     }
 }

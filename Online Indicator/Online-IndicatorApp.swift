@@ -117,6 +117,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
 
         AppState.shared.networkAddressesChangedHandler = { [weak self] addresses in
             self?.updateMenuAddresses(addresses)
+            self?.menuBuilder.updateSpeedTestMode(AppState.shared.speedTestMode)
         }
 
         AppState.shared.start()
@@ -135,6 +136,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
             guard let self else { return }
             let addresses = self.lastAddresses
             self.applyIcon(for: self.currentStatus, wifiName: addresses.wifiName, isVPNActive: addresses.isVPNActive)
+            self.menuBuilder.updateConnectionStatus(self.currentStatus)
         }
 
         // Settings writes the shortcut toggle straight to UserDefaults; updateHotKey() is a no-op
@@ -266,6 +268,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
         updateMenuAddresses(addresses)
         fetchExternalData()
         menuBuilder.applyVisibilityPreferences()
+        menuBuilder.updateSpeedTestMode(AppState.shared.speedTestMode)
         // Picks up a Clear in Settings and keeps the "today" count right across midnight.
         menuBuilder.updateLastOutage(history.summary())
     }
@@ -277,7 +280,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
     }
 
     private func resetHoverViews(in view: NSView) {
-        (view as? MenuHoverView)?.resetHighlight()
+        (view as? MenuHoverView)?.setHighlighted(false)
         view.subviews.forEach { resetHoverViews(in: $0) }
     }
 

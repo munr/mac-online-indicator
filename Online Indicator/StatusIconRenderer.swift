@@ -13,26 +13,21 @@ struct StatusIconRenderer {
         let accessibilityLabel: String
     }
 
+    /// The user's symbol and colour for a status, or the default pair if the symbol no longer exists.
+    static func symbol(for status: AppState.ConnectionStatus) -> (name: String, color: NSColor) {
+        let pref = IconPreferences.slot(for: status)
+        let slot = NSImage(systemSymbolName: pref.symbolName, accessibilityDescription: nil) != nil
+            ? pref : IconPreferences.defaultSlot(for: status)
+        return (slot.symbolName, slot.color)
+    }
+
     static func render(
         for status: AppState.ConnectionStatus,
         wifiName: String? = nil,
         isVPNActive: Bool = false
     ) -> Output? {
         let pref = IconPreferences.slot(for: status)
-
-        let symbolName: String
-        let color: NSColor
-
-        if NSImage(systemSymbolName: pref.symbolName, accessibilityDescription: nil) != nil {
-            symbolName = pref.symbolName
-            color      = pref.color
-        } else {
-            switch status {
-            case .connected: symbolName = "wifi";       color = .systemGreen
-            case .blocked:   symbolName = "wifi.exclamationmark"; color = .systemYellow
-            case .noNetwork: symbolName = "wifi.slash"; color = .systemRed
-            }
-        }
+        let (symbolName, color) = symbol(for: status)
 
         let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .medium)
             .applying(NSImage.SymbolConfiguration(paletteColors: [color]))

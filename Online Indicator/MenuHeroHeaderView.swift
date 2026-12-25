@@ -1,19 +1,24 @@
 import AppKit
 
-/// Card-style hero header: circular icon on the left; network name + status dot,
-/// ISP, and external IP stacked on the right.
+/// Card-style hero header: the current status icon in a circle on the left; network name,
+/// status in words (plus VPN badge), and ISP + external IP stacked on the right.
 final class MenuHeroHeaderView: NSView {
 
     var onOpenWiFiSettings: (() -> Void)?
     var onCopyExternalIP: (() -> Void)?
 
     private let nameLabel    = NSTextField(labelWithString: "")
+    private let statusLabel  = NSTextField(labelWithString: "")
     private let ispLabel     = NSTextField(labelWithString: "")
-    private let extIPLabel   = NSTextField(labelWithString: "")
+    private let ispDivider   = NSTextField(labelWithString: "·")
+    let extIPLabel           = NSTextField(labelWithString: "")
+    private let iconImageView = NSImageView()
     private let vpnBadgeView = VPNBadgeView()
     private weak var statusDotView: NSView?
     private weak var iconBgView: NSView?
     private var ringLayer: CAShapeLayer?
+    private var status: AppState.ConnectionStatus = .noNetwork
+    private var externalIP: String?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -32,7 +37,6 @@ final class MenuHeroHeaderView: NSView {
         iconBg.translatesAutoresizingMaskIntoConstraints = false
         iconBg.layer?.cornerRadius    = iconSize / 2
         iconBg.layer?.masksToBounds   = true
-        iconBg.layer?.backgroundColor = NSColor(named: "HeroIconBackground")?.cgColor
         addSubview(iconBg)
         iconBgView = iconBg
 
@@ -49,14 +53,9 @@ final class MenuHeroHeaderView: NSView {
         ring.actions = ["strokeEnd": NSNull(), "strokeColor": NSNull(), "path": NSNull()]
         ringLayer = ring
 
-        let iconImageView = NSImageView()
         iconImageView.translatesAutoresizingMaskIntoConstraints = false
         iconImageView.imageScaling  = .scaleProportionallyDown
-        let symConfig = NSImage.SymbolConfiguration(pointSize: 24, weight: .medium)
-        iconImageView.image         = NSImage(systemSymbolName: "antenna.radiowaves.left.and.right",
-                                              accessibilityDescription: nil)?
-                                        .withSymbolConfiguration(symConfig)
-        iconImageView.contentTintColor = NSColor(named: "HeroIconTint")
+        iconImageView.symbolConfiguration = .init(pointSize: 24, weight: .medium)
         iconBg.addSubview(iconImageView)
 
         // ── Status dot ─────────────────────────────────────────────────────
@@ -65,7 +64,6 @@ final class MenuHeroHeaderView: NSView {
         dot.translatesAutoresizingMaskIntoConstraints = false
         dot.layer?.cornerRadius  = 5
         dot.layer?.masksToBounds = true
-        dot.layer?.backgroundColor = NSColor.systemRed.cgColor  // set properly on first status update
         addSubview(dot)
         statusDotView = dot
 
@@ -74,32 +72,32 @@ final class MenuHeroHeaderView: NSView {
         nameLabel.textColor = .labelColor
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        ispLabel.font      = .systemFont(ofSize: 12, weight: .regular)
-        ispLabel.textColor = .secondaryLabelColor
-        ispLabel.translatesAutoresizingMaskIntoConstraints = false
+        statusLabel.font      = .systemFont(ofSize: 12, weight: .medium)
+        statusLabel.textColor = .labelColor
 
-        extIPLabel.font      = .systemFont(ofSize: 12, weight: .regular)
-        extIPLabel.textColor = .secondaryLabelColor
-        extIPLabel.translatesAutoresizingMaskIntoConstraints = false
+        for label in [ispLabel, ispDivider, extIPLabel] {
+            label.font      = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            label.textColor = .secondaryLabelColor
+        }
+
+        // Long network and ISP names give way; the external IP always shows in full.
+        for label in [nameLabel, ispLabel] {
+            label.lineBreakMode = .byTruncatingTail
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
 
         vpnBadgeView.isHidden = true
         vpnBadgeView.translatesAutoresizingMaskIntoConstraints = false
 
-        // ── Text + dot row ─────────────────────────────────────────────────
-        // Row: nameLabel + dot side by side
-        let nameRow = NSStackView(views: [nameLabel, dot])
-        nameRow.orientation = .horizontal
-        nameRow.spacing     = 6
-        nameRow.alignment   = .centerY
+        // ── Rows ───────────────────────────────────────────────────────────
+        let statusRow = NSStackView(views: [dot, statusLabel, vpnBadgeView])
+        statusRow.spacing = 6
 
-        // The VPN badge sits on the same row as extIPLabel
-        let ipRow = NSStackView(views: [extIPLabel, vpnBadgeView])
-        ipRow.orientation = .horizontal
-        ipRow.spacing     = 6
-        ipRow.alignment   = .centerY
+        let detailRow = NSStackView(views: [ispLabel, ispDivider, extIPLabel])
+        detailRow.spacing = 4
 
         // Vertical stack of the three rows, centered on the icon
-        let textStack = NSStackView(views: [nameRow, ispLabel, ipRow])
+        let textStack = NSStackView(views: [nameLabel, statusRow, detailRow])
         textStack.orientation = .vertical
         textStack.spacing     = 3
         textStack.alignment   = .leading
@@ -121,12 +119,13 @@ final class MenuHeroHeaderView: NSView {
 
             textStack.leadingAnchor.constraint(equalTo: iconBg.trailingAnchor, constant: 14),
             textStack.centerYAnchor.constraint(equalTo: iconBg.centerYAnchor),
-            textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -MenuLayout.heroLeadingPadding),
         ])
 
-        nameLabel.stringValue  = Host.current().localizedName ?? "Mac"
-        ispLabel.stringValue   = menuNoValue
-        extIPLabel.stringValue = menuNoValue
+        updateNetwork(name: nil)
+        updateISP(nil)
+        updateExternalIP(nil)
+        updateStatus(status)
 
         // Add ring as sublayer of self after wantsLayer = true ensures self.layer exists
         if let ring = ringLayer { layer?.addSublayer(ring) }
@@ -139,7 +138,7 @@ final class MenuHeroHeaderView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        iconBgView?.layer?.backgroundColor = NSColor(named: "HeroIconBackground")?.cgColor
+        updateStatus(status)   // layer colours don't follow the appearance by themselves
     }
 
     private func updateRingPath() {
@@ -159,14 +158,25 @@ final class MenuHeroHeaderView: NSView {
 
     // MARK: - Updates
 
+    /// Same symbol and colour as the menu bar icon. Call again when the icon preferences change.
     func updateStatus(_ status: AppState.ConnectionStatus) {
-        let color: NSColor
-        switch status {
-        case .connected:  color = .systemGreen
-        case .blocked:    color = .systemOrange
-        case .noNetwork:  color = .systemRed
+        self.status = status
+        statusLabel.stringValue = Self.statusText(status)
+        let symbol = StatusIconRenderer.symbol(for: status)
+        iconImageView.image = NSImage(systemSymbolName: symbol.name, accessibilityDescription: nil)
+        iconImageView.contentTintColor = symbol.color
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            statusDotView?.layer?.backgroundColor = symbol.color.cgColor
+            iconBgView?.layer?.backgroundColor = symbol.color.withAlphaComponent(0.18).cgColor
         }
-        statusDotView?.layer?.backgroundColor = color.cgColor
+    }
+
+    static func statusText(_ status: AppState.ConnectionStatus) -> String {
+        switch status {
+        case .connected: return "Connected"
+        case .blocked:   return "No internet access"
+        case .noNetwork: return "No network"
+        }
     }
 
     func updateNetwork(name: String?) {
@@ -174,12 +184,20 @@ final class MenuHeroHeaderView: NSView {
     }
 
     func updateISP(_ isp: String?) {
-        ispLabel.stringValue = isp ?? menuNoValue
+        ispLabel.stringValue = isp ?? ""
+        ispLabel.isHidden    = isp == nil
+        ispDivider.isHidden  = isp == nil || externalIP == nil
     }
 
-    func updateExternalIP(_ ip: String?, isVPN: Bool) {
-        extIPLabel.stringValue = ip ?? menuNoValue
-        vpnBadgeView.isHidden = !isVPN || ip == nil
+    func updateExternalIP(_ ip: String?) {
+        externalIP = ip
+        extIPLabel.stringValue = ip ?? ""
+        extIPLabel.isHidden    = ip == nil
+        ispDivider.isHidden    = ip == nil || ispLabel.isHidden
+    }
+
+    func updateVPN(active: Bool) {
+        vpnBadgeView.isHidden = !active
     }
 
     func updateWiFiStrength(_ rssi: Int?) {
@@ -206,8 +224,9 @@ final class MenuHeroHeaderView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         // Clicking the external IP copies it; anywhere else opens WiFi settings.
-        let point = convert(event.locationInWindow, from: nil)
-        if extIPLabel.frame.contains(point), extIPLabel.stringValue != menuNoValue {
+        // The label sits inside nested stacks, so test in its own coordinates.
+        let point = extIPLabel.convert(event.locationInWindow, from: nil)
+        if externalIP != nil, extIPLabel.bounds.contains(point) {
             onCopyExternalIP?()
         } else {
             onOpenWiFiSettings?()
@@ -222,8 +241,27 @@ final class MenuHeroHeaderView: NSView {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { nameLabel.stringValue }
+    override func accessibilityLabel() -> String? {
+        [nameLabel.stringValue,
+         statusLabel.stringValue,
+         vpnBadgeView.isHidden ? nil : "VPN active",
+         ispLabel.isHidden ? nil : ispLabel.stringValue,
+         externalIP.map { "external IP \($0)" }]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
     override func accessibilityHelp() -> String? { "Open WiFi settings" }
+    override func accessibilityPerformPress() -> Bool {
+        onOpenWiFiSettings?()
+        return true
+    }
+    // The IP isn't an element of its own, so VoiceOver gets copying as an extra action.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard externalIP != nil else { return nil }
+        return [NSAccessibilityCustomAction(name: "Copy external IP") { [weak self] in
+            self?.onCopyExternalIP?()
+            return true
+        }]
+    }
 }
 
 // MARK: - VPNBadgeView

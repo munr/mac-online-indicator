@@ -17,6 +17,9 @@ class MenuHoverView: NSView {
         return v
     }()
 
+    /// Views with nothing to click return false, so they don't light up as if they had.
+    var isInteractive: Bool { true }
+
     private var trackingArea: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -27,10 +30,10 @@ class MenuHoverView: NSView {
         trackingArea = ta
     }
 
-    override func mouseEntered(with event: NSEvent) { highlightView.isHidden = false }
-    override func mouseExited(with event: NSEvent)  { highlightView.isHidden = true }
+    override func mouseEntered(with event: NSEvent) { setHighlighted(isInteractive) }
+    override func mouseExited(with event: NSEvent)  { setHighlighted(false) }
 
-    func resetHighlight() {
-        highlightView.isHidden = true
+    func setHighlighted(_ highlighted: Bool) {
+        highlightView.isHidden = !highlighted
     }
 }

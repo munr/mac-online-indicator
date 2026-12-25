@@ -7,7 +7,7 @@ final class SparklineView: NSView {
         didSet { needsDisplay = true }
     }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: 56, height: 14) }
+    override var intrinsicContentSize: NSSize { NSSize(width: 64, height: 14) }
 
     override func draw(_ dirtyRect: NSRect) {
         guard values.count >= 2, let low = values.min(), let high = values.max() else { return }

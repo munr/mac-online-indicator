@@ -71,6 +71,20 @@ final class AppState {
 
     private var speedTestsEnabled: Bool { defaults.bool(for: .runSpeedTests, default: true) }
 
+    /// What the menu's speed-test hint should say about tests the app would start itself.
+    enum SpeedTestMode {
+        case automatic
+        case metered
+        case offline
+        case off
+    }
+
+    var speedTestMode: SpeedTestMode {
+        if !speedTestsEnabled { return .off }
+        if !networkMonitor.isConnected { return .offline }
+        return networkMonitor.isMetered ? .metered : .automatic
+    }
+
     // MARK: - Public Start
 
     func start() {
