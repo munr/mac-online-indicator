@@ -42,6 +42,9 @@ final class MenuBuilder: NSObject {
     var onCopyGateway: ((String) -> Void)?
     var onCopyDNS:     ((String) -> Void)?
     var onCopyExternalIP: ((String) -> Void)?
+    var onCopyDiagnostics: ((String) -> Void)?
+    /// Builds the text for the "Copy Diagnostics" row (AppDelegate holds the state it needs).
+    var diagnosticsText: (() -> String)?
     var onOpenCaptivePortal: (() -> Void)?
     var onRefreshPing:   (() -> Void)?
     var onRefreshSpeed:  (() -> Void)?
@@ -70,7 +73,8 @@ final class MenuBuilder: NSObject {
         m.addItem(heroItem)
 
         // 2. Stats bar
-        let stats = MenuStatsBarView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 80))
+        // 96 pt: the latency column has a sparkline under its unit label.
+        let stats = MenuStatsBarView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 96))
         stats.onRefresh = { [weak self] in
             self?.onRefreshPing?()
             self?.onRefreshSpeed?()
@@ -156,6 +160,13 @@ final class MenuBuilder: NSObject {
         dnsLookupRowView = addInfoRow(to: m, label: "DNS Lookup")
         probeRowView     = addInfoRow(to: m, label: "Probes")
         outageRowView    = addInfoRow(to: m, label: "Last Outage")
+        let diagnosticsRow = addInfoRow(to: m, label: "Diagnostics")
+        diagnosticsRow.configure(label: "Diagnostics", value: "Copy", available: true)
+        diagnosticsRow.helpText = "Copy a diagnostics summary for a bug report"
+        diagnosticsRow.onCopy = { [weak self] in
+            guard let self, let text = self.diagnosticsText?() else { return }
+            self.copyToPasteboard(text, callback: self.onCopyDiagnostics)
+        }
         resetDNSLookup()
         updateProbe(nil)
         updateLastOutage(nil)
@@ -330,6 +341,7 @@ final class MenuBuilder: NSObject {
 
     func updateSpeedSnapshot(_ snapshot: NetworkSpeedMonitor.Snapshot) {
         statsBarView?.updatePing(snapshot.pingMs)
+        statsBarView?.updatePingHistory(snapshot.pingHistory)
         guard !isMeasuringSpeed else { return }
         statsBarView?.updateSpeed(download: snapshot.downloadMbps, upload: snapshot.uploadMbps)
     }

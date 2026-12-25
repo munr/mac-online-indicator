@@ -69,10 +69,10 @@ NetworkMonitor (NWPathMonitor)
 The menu is a custom card-style layout built entirely with view-backed `NSMenuItem`s:
 
 1. **Hero header** (`MenuHeroHeaderView`) — shows connection status, WiFi name + RSSI, external IP, ISP, VPN badge
-2. **Stats bar** (`MenuStatsBarView`) — ping, download Mbps, upload Mbps; tapping triggers a manual refresh
+2. **Stats bar** (`MenuStatsBarView`) — ping, download Mbps, upload Mbps, and a latency `SparklineView` fed by `Snapshot.pingHistory` (last 20 pings, cleared on a Wi-Fi network change); tapping triggers a manual refresh
 3. **NETWORK section** — Internal IPv4, Internal IPv6 (static rows, updated via stored `MenuInfoRowView?` references)
 4. **ROUTER section** — Gateway (static), DNS entries (dynamic, tag = `dnsTag = 800`)
-5. **DIAGNOSTICS section** — DNS Lookup, Probes (per-target summary), Last Outage (static rows, updated via stored `MenuInfoRowView?` references)
+5. **DIAGNOSTICS section** — DNS Lookup, Probes (per-target summary), Last Outage (static rows, updated via stored `MenuInfoRowView?` references), and Copy Diagnostics. That row copies `DiagnosticsReport.text`, built by `AppDelegate` from the latest probe, DNS, speed and address values via `MenuBuilder.diagnosticsText`. The report deliberately omits external/internal IPs and the SSID; timestamps are ISO 8601 UTC so the golden test is stable.
 6. **Footer** (`MenuFooterView`) — Settings and Quit buttons
 
 A hidden-by-default "Network login required → Sign in" row sits under the stats bar and is shown when a captive portal is detected. `MenuInfoRowView.onCopy` is the generic click action (copy for IP rows, open login page for the portal row); set `helpText` to match.
@@ -111,7 +111,11 @@ All `UserDefaults` keys are defined in `UserDefaultsKeys.swift` as `UserDefaults
 
 ### Notifications & outage history
 
-`StatusNotifier` posts local notifications (connectivity change, VPN drop) when the opt-in `notifyOnStatusChange` setting is on. `StatusChangeTracker` decides what counts as a change: going online counts at once, going offline only after two results in a row agree (so one failed probe or a Wi-Fi switch doesn't notify), and the first confirmed status after launch is a baseline. `ConnectionHistory` keeps only the most recent outage in memory (outages under 10 s are ignored) and feeds the Last Outage row.
+`StatusNotifier` posts local notifications (connectivity change, VPN drop) when the opt-in `notifyOnStatusChange` setting is on. `StatusChangeTracker` decides what counts as a change: going online counts at once, going offline only after two results in a row agree (so one failed probe or a Wi-Fi switch doesn't notify), and the first confirmed status after launch is a baseline. `ConnectionHistory.shared` saves the last 20 outages (10 s or more) in `UserDefaults` (`outageHistory`, newest first). It feeds the Last Outage row, refreshed on every status and every menu open, and the Outage History section in Settings → Monitoring, which can clear it. Tests pass their own `UserDefaults` suite.
+
+### Global shortcut
+
+`HotKey` registers ⌃⌥⌘O with Carbon's `RegisterEventHotKey` (no Accessibility permission needed) and opens the menu via `statusItem.button?.performClick`. It's off by default (`globalShortcutEnabled`, Settings → General). `AppDelegate.updateHotKey()` runs on every `UserDefaults.didChangeNotification` and only acts when the setting changes.
 
 ### Logging
 
@@ -127,7 +131,10 @@ All `UserDefaults` keys are defined in `UserDefaultsKeys.swift` as `UserDefaults
 |------|---------|
 | `AppState.swift` | Single source of truth for `ConnectionStatus`; owns timer, speed monitor, VPN state, and monitoring |
 | `ConnectivityChecker.swift` | Parallel HTTP probes to one or more targets (default `captive.apple.com`); returns a `ProbeResult`; also the DNS lookup timer |
-| `ConnectionHistory.swift` | In-memory record of the last outage |
+| `ConnectionHistory.swift` | Saved list of recent outages (last 20) and the Last Outage summary |
+| `DiagnosticsReport.swift` | Plain-text "Copy Diagnostics" summary (pure function, golden-tested) |
+| `HotKey.swift` | Global ⌃⌥⌘O shortcut via Carbon `RegisterEventHotKey` |
+| `Log.swift` | `os.Logger` channels (status, probe, speed, dns) |
 | `StatusNotifier.swift` | Opt-in local notifications for status and VPN changes |
 | `NetworkSpeedMonitor.swift` | Measures download/upload Mbps and ping; triggered explicitly, no background timer |
 | `CachedFetcher.swift` | Generic TTL-cached URL fetcher; shared instances for external IP and ISP |

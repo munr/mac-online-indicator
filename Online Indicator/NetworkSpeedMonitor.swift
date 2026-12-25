@@ -10,7 +10,11 @@ final class NetworkSpeedMonitor {
         var downloadMbps: Double?
         var uploadMbps:   Double?
         var pingMs:       Double?
+        /// Recent pings, oldest first, for the latency sparkline.
+        var pingHistory:  [Double] = []
     }
+
+    static let pingHistoryLength = 20
 
     var snapshotHandler: ((Snapshot) -> Void)?
     var measuringChangedHandler: ((Bool) -> Void)?
@@ -72,10 +76,18 @@ final class NetworkSpeedMonitor {
         snapshotHandler?(snapshot)
     }
 
+    /// A different network: cancels any run and forgets speeds and ping history, which described the old one.
+    /// Doesn't notify; the caller clears the display.
+    func reset() {
+        cancel()
+        snapshot = Snapshot()
+    }
+
     // MARK: - Ping (pushed from AppState on every connectivity check)
 
     func updatePing(_ ms: Double) {
         snapshot.pingMs = ms
+        snapshot.pingHistory = Array((snapshot.pingHistory + [ms]).suffix(Self.pingHistoryLength))
         snapshotHandler?(snapshot)
     }
 

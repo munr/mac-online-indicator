@@ -190,6 +190,8 @@ final class AppState {
 
         if ssidChanged {
             Log.status.info("Wi-Fi network changed to \(addresses.wifiName ?? "none", privacy: .private)")
+            // Otherwise the next ping would bring the old network's speeds back into the menu.
+            speedMonitor.reset()
             speedResetHandler?()
         }
 

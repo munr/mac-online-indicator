@@ -10,6 +10,8 @@ extension UserDefaults {
         case notifyOnStatusChange = "notifyOnStatusChange"
         case fetchExternalInfo  = "fetchExternalInfo"
         case runSpeedTests      = "runSpeedTests"
+        case outageHistory      = "outageHistory"         // [[start, end]] as seconds since 1970, newest first
+        case globalShortcutEnabled = "globalShortcutEnabled"
         // Icon preferences — composite keys built as "<prefix>.<statusKey>" by IconPreferences.
         // The per-status suffix ("connected", "blocked", "noNetwork") is appended at runtime.
         case iconSymbolPrefix       = "iconSymbol"

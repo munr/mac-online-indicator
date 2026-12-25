@@ -1,20 +1,42 @@
 import Foundation
 
-/// Remembers the most recent outage (any stretch where the status wasn't `.connected`).
-/// ponytail: last outage only and in memory, so it resets on quit; keep a persisted list if a full history view is wanted.
+/// A stretch where the status wasn't `.connected`.
+struct Outage: Equatable {
+    let start: Date
+    let end: Date
+    var duration: TimeInterval { end.timeIntervalSince(start) }
+}
+
+/// Remembers recent outages, newest first, across launches.
 final class ConnectionHistory {
+
+    static let shared = ConnectionHistory()
 
     /// Outages shorter than this are ignored: they're usually the launch race or a flapping link.
     static let minimumOutage: TimeInterval = 10
+    static let maxOutages = 20
 
+    private let defaults: UserDefaults
     private var outageStart: Date?
-    private var lastOutage: (start: Date, end: Date)?
+    private(set) var outages: [Outage]
+
+    /// `defaults` is injectable so tests don't touch the real history.
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let saved = defaults.object(for: .outageHistory) as? [[Double]] ?? []
+        outages = saved.compactMap { pair in
+            guard pair.count == 2 else { return nil }
+            return Outage(start: Date(timeIntervalSince1970: pair[0]), end: Date(timeIntervalSince1970: pair[1]))
+        }
+    }
 
     /// Feed every status result; repeated identical statuses are harmless.
     func record(_ status: AppState.ConnectionStatus, at date: Date = Date()) {
         if status == .connected {
             if let start = outageStart, date.timeIntervalSince(start) >= Self.minimumOutage {
-                lastOutage = (start, date)
+                outages.insert(Outage(start: start, end: date), at: 0)
+                outages = Array(outages.prefix(Self.maxOutages))
+                save()
             }
             outageStart = nil
         } else if outageStart == nil {
@@ -22,11 +44,23 @@ final class ConnectionHistory {
         }
     }
 
-    /// Menu text: "Since 14:02" while offline, "14:02 · 3 min" after recovery, nil if none yet.
-    func summary() -> String? {
+    func clear() {
+        outages = []
+        save()
+    }
+
+    /// Menu text: "Since 14:02" while offline, "14:02 · 3 min" after recovery (with a count when
+    /// there was more than one today), nil if none yet.
+    func summary(now: Date = Date()) -> String? {
         if let start = outageStart { return "Since \(Self.time(start))" }
-        guard let outage = lastOutage else { return nil }
-        return "\(Self.time(outage.start)) · \(Self.duration(outage.end.timeIntervalSince(outage.start)))"
+        guard let last = outages.first else { return nil }
+        let today = outages.filter { Calendar.current.isDate($0.start, inSameDayAs: now) }.count
+        return Self.describe(last) + (today > 1 ? " (\(today) today)" : "")
+    }
+
+    /// "14:02 · 3 min", with the date when it wasn't today.
+    static func describe(_ outage: Outage) -> String {
+        "\(time(outage.start)) · \(duration(outage.duration))"
     }
 
     static func duration(_ interval: TimeInterval) -> String {
@@ -34,6 +68,10 @@ final class ConnectionHistory {
         if seconds < 60 { return "\(seconds) s" }
         let minutes = seconds / 60
         return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+
+    private func save() {
+        defaults.set(outages.map { [$0.start.timeIntervalSince1970, $0.end.timeIntervalSince1970] }, for: .outageHistory)
     }
 
     private static func time(_ date: Date) -> String {

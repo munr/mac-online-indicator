@@ -12,6 +12,7 @@ final class MenuStatsBarView: MenuHoverView {
     private let upUnitLabel    = NSTextField(labelWithString: "")
     private let pingValueLabel = NSTextField(labelWithString: menuNoValue)
     private let pingUnitLabel  = NSTextField(labelWithString: "")
+    private let pingSparkline  = SparklineView()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -47,6 +48,8 @@ final class MenuStatsBarView: MenuHoverView {
         let col1 = makeColumnStack(header: "DOWN", value: downValueLabel, unit: downUnitLabel)
         let col2 = makeColumnStack(header: "UP",   value: upValueLabel,   unit: upUnitLabel)
         let col3 = makeColumnStack(header: "LATENCY", value: pingValueLabel, unit: pingUnitLabel)
+        pingSparkline.translatesAutoresizingMaskIntoConstraints = false
+        col3.addArrangedSubview(pingSparkline)
 
         let div1 = makeSeparator(vertical: true)
         let div2 = makeSeparator(vertical: true)
@@ -129,6 +132,11 @@ final class MenuStatsBarView: MenuHoverView {
         downValueLabel.stringValue = menuNoValue; downUnitLabel.stringValue = ""
         upValueLabel.stringValue   = menuNoValue; upUnitLabel.stringValue   = ""
         pingValueLabel.stringValue = menuNoValue; pingUnitLabel.stringValue = ""
+        pingSparkline.values = []
+    }
+
+    func updatePingHistory(_ values: [Double]) {
+        pingSparkline.values = values
     }
 
     func setUpdating() {

@@ -95,15 +95,35 @@ final class ProbeTargetTests: XCTestCase {
 final class ConnectionHistoryTests: XCTestCase {
 
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
+    private let suiteName = "com.OnlineIndicator.tests.history.\(UUID().uuidString)"
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        defaults = UserDefaults(suiteName: suiteName)!
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        super.tearDown()
+    }
+
+    private func makeHistory() -> ConnectionHistory { ConnectionHistory(defaults: defaults) }
+
+    /// Records one outage of `minutes` starting `offset` seconds after t0.
+    private func addOutage(_ h: ConnectionHistory, at offset: TimeInterval, minutes: Double = 1) {
+        h.record(.blocked, at: t0.addingTimeInterval(offset))
+        h.record(.connected, at: t0.addingTimeInterval(offset + minutes * 60))
+    }
 
     func testNoOutageYet() {
-        let h = ConnectionHistory()
+        let h = makeHistory()
         h.record(.connected, at: t0)
         XCTAssertNil(h.summary())
     }
 
     func testOngoingOutageThenRecovery() {
-        let h = ConnectionHistory()
+        let h = makeHistory()
         h.record(.connected, at: t0)
         h.record(.blocked, at: t0.addingTimeInterval(60))
         XCTAssertTrue(h.summary()?.hasPrefix("Since") == true)
@@ -113,16 +133,51 @@ final class ConnectionHistoryTests: XCTestCase {
     }
 
     func testBlipsUnderMinimumAreIgnored() {
-        let h = ConnectionHistory()
+        let h = makeHistory()
         h.record(.noNetwork, at: t0)
         h.record(.connected, at: t0.addingTimeInterval(3))
         XCTAssertNil(h.summary())
+        XCTAssertEqual(h.outages, [])
     }
 
     func testDurationFormatting() {
         XCTAssertEqual(ConnectionHistory.duration(45), "45 s")
         XCTAssertEqual(ConnectionHistory.duration(180), "3 min")
         XCTAssertEqual(ConnectionHistory.duration(3900), "1 h 5 min")
+    }
+
+    func testOutagesSurviveARelaunchNewestFirst() {
+        let h = makeHistory()
+        addOutage(h, at: 0)
+        addOutage(h, at: 1000, minutes: 2)
+        let reloaded = makeHistory()
+        XCTAssertEqual(reloaded.outages, h.outages)
+        XCTAssertEqual(reloaded.outages.first?.duration, 120)
+    }
+
+    func testKeepsOnlyTheMostRecent() {
+        let h = makeHistory()
+        for i in 0..<(ConnectionHistory.maxOutages + 5) { addOutage(h, at: TimeInterval(i) * 1000) }
+        XCTAssertEqual(h.outages.count, ConnectionHistory.maxOutages)
+        XCTAssertEqual(makeHistory().outages.count, ConnectionHistory.maxOutages)
+        XCTAssertEqual(h.outages.first?.start, t0.addingTimeInterval(TimeInterval(ConnectionHistory.maxOutages + 4) * 1000))
+    }
+
+    func testClearEmptiesTheSavedList() {
+        let h = makeHistory()
+        addOutage(h, at: 0)
+        h.clear()
+        XCTAssertEqual(h.outages, [])
+        XCTAssertEqual(makeHistory().outages, [])
+        XCTAssertNil(h.summary())
+    }
+
+    func testSummaryCountsTodaysOutages() {
+        let h = makeHistory()
+        addOutage(h, at: 0)
+        addOutage(h, at: 600)
+        XCTAssertTrue(h.summary(now: t0.addingTimeInterval(700))?.hasSuffix("(2 today)") == true)
+        XCTAssertFalse(h.summary(now: t0.addingTimeInterval(86_400 * 3))?.contains("today") == true)
     }
 }
 
@@ -540,5 +595,91 @@ final class AppStateTests: XCTestCase {
         _ = check(state)
         _ = check(state)
         XCTAssertEqual(changes, 1)
+    }
+}
+
+// MARK: - DiagnosticsReport
+
+final class DiagnosticsReportTests: XCTestCase {
+
+    private func date(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
+
+    func testFullReport() {
+        let input = DiagnosticsReport.Input(
+            appVersion: "v1.7.0",
+            osVersion: "macOS Version 26.2",
+            generated: date("2026-12-24T19:00:00Z"),
+            status: .blocked,
+            isVPNActive: true,
+            probe: ProbeResult(reachable: false, latencyMs: nil, total: 2,
+                               failedHosts: ["captive.apple.com", "example.com"], captivePortal: true),
+            dnsLookupMs: .some(12.4),
+            gateway: "192.168.1.1",
+            dnsServers: ["1.1.1.1", "8.8.8.8"],
+            speed: .init(downloadMbps: 512.34, uploadMbps: 40.06, pingMs: 23.4),
+            outages: [Outage(start: date("2026-12-24T18:00:00Z"), end: date("2026-12-24T18:03:00Z"))]
+        )
+        XCTAssertEqual(DiagnosticsReport.text(input), """
+            Online Indicator v1.7.0 on macOS Version 26.2
+            Generated: 2026-12-24T19:00:00Z
+
+            Status: blocked (network present, no internet)
+            VPN: on
+            Probes: 0/2 OK · captive.apple.com +1
+            Captive portal: yes
+            DNS lookup: 12 ms
+            Gateway: 192.168.1.1
+            DNS servers: 1.1.1.1, 8.8.8.8
+            Latency: 23 ms
+            Download: 512.3 Mbps
+            Upload: 40.1 Mbps
+
+            Recent outages:
+              2026-12-24T18:00:00Z · 3 min
+            """)
+    }
+
+    func testMissingValuesAndFailedDNS() {
+        let input = DiagnosticsReport.Input(
+            appVersion: "v1.7.0", osVersion: "macOS", generated: date("2026-12-24T19:00:00Z"),
+            status: .connected, isVPNActive: false, probe: nil, dnsLookupMs: .some(nil),
+            gateway: nil, dnsServers: [], speed: .init(), outages: [])
+        let text = DiagnosticsReport.text(input)
+        XCTAssertTrue(text.contains("DNS lookup: failed"))
+        XCTAssertTrue(text.contains("Gateway: —"))
+        XCTAssertTrue(text.contains("Download: —"))
+        XCTAssertTrue(text.hasSuffix("Recent outages: none"))
+    }
+
+    func testListsOnlyTheMostRecentOutages() {
+        let outages = (0..<8).map { i in
+            Outage(start: Date(timeIntervalSince1970: Double(i) * 1000), end: Date(timeIntervalSince1970: Double(i) * 1000 + 60))
+        }
+        let input = DiagnosticsReport.Input(
+            appVersion: "", osVersion: "", generated: Date(), status: .connected, isVPNActive: false,
+            probe: nil, dnsLookupMs: nil, gateway: nil, dnsServers: [], speed: .init(), outages: outages)
+        let listed = DiagnosticsReport.text(input).split(separator: "\n").filter { $0.hasPrefix("  ") }
+        XCTAssertEqual(listed.count, DiagnosticsReport.maxOutages)
+    }
+}
+
+// MARK: - NetworkSpeedMonitor (ping history)
+
+final class PingHistoryTests: XCTestCase {
+
+    func testKeepsTheMostRecentPingsOldestFirst() {
+        let monitor = NetworkSpeedMonitor(session: StubURLProtocol.session())
+        for ms in 1...25 { monitor.updatePing(Double(ms)) }
+        XCTAssertEqual(monitor.snapshot.pingHistory.count, NetworkSpeedMonitor.pingHistoryLength)
+        XCTAssertEqual(monitor.snapshot.pingHistory.first, 6)
+        XCTAssertEqual(monitor.snapshot.pingHistory.last, 25)
+    }
+
+    func testResetForgetsTheOldNetwork() {
+        let monitor = NetworkSpeedMonitor(session: StubURLProtocol.session())
+        monitor.updatePing(20)
+        monitor.reset()
+        XCTAssertNil(monitor.snapshot.pingMs)
+        XCTAssertEqual(monitor.snapshot.pingHistory, [])
     }
 }

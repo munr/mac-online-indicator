@@ -33,7 +33,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
 
     private var currentStatus: AppState.ConnectionStatus = .noNetwork
     private var statusChanges = StatusChangeTracker()
-    private let history = ConnectionHistory()
+    private let history = ConnectionHistory.shared
+    private var hotKey: HotKey?
+    // Latest results, kept for "Copy Diagnostics".
+    private var lastProbe: ProbeResult?
+    private var lastDNSLookup: Double??   // nil: not measured; .some(nil): failed
+    private var lastSpeed = NetworkSpeedMonitor.Snapshot()
     private var lastKnownWifiName: String? = nil
     private var lastAddresses = IPAddressProvider.Addresses()
     private var locationManager: CLLocationManager?
@@ -75,14 +80,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
         }
 
         AppState.shared.probeResultHandler = { [weak self] result in
+            self?.lastProbe = result
             self?.menuBuilder.updateProbe(result)
         }
 
         AppState.shared.dnsLookupHandler = { [weak self] ms in
+            self?.lastDNSLookup = .some(ms)
             self?.menuBuilder.updateDNSLookup(ms: ms)
         }
 
         AppState.shared.speedSnapshotHandler = { [weak self] snapshot in
+            self?.lastSpeed = snapshot
             self?.menuBuilder.updateSpeedSnapshot(snapshot)
         }
 
@@ -91,6 +99,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
         }
 
         AppState.shared.speedResetHandler = { [weak self] in
+            self?.lastSpeed = NetworkSpeedMonitor.Snapshot()
             self?.menuBuilder.clearSpeedSnapshot()
         }
 
@@ -127,6 +136,47 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
             let addresses = self.lastAddresses
             self.applyIcon(for: self.currentStatus, wifiName: addresses.wifiName, isVPNActive: addresses.isVPNActive)
         }
+
+        // Settings writes the shortcut toggle straight to UserDefaults; updateHotKey() is a no-op
+        // unless the setting actually changed.
+        updateHotKey()
+        NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.updateHotKey()
+        }
+    }
+
+    // MARK: - Global shortcut
+
+    private func updateHotKey() {
+        let enabled = UserDefaults.standard.bool(for: .globalShortcutEnabled)
+        guard enabled != (hotKey != nil) else { return }
+        guard enabled else { hotKey = nil; return }
+        hotKey = HotKey(keyCode: HotKey.openMenuKeyCode, modifiers: HotKey.openMenuModifiers) { [weak self] in
+            self?.statusItem.button?.performClick(nil)
+        }
+        if hotKey == nil {
+            Log.status.notice("Couldn't register \(HotKey.openMenuDisplay, privacy: .public); another app may be using it")
+        }
+    }
+
+    // MARK: - Diagnostics
+
+    private func diagnosticsReport() -> String {
+        DiagnosticsReport.text(.init(
+            appVersion: AppInfo.fullVersionString,
+            osVersion: "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+            generated: Date(),
+            status: currentStatus,
+            isVPNActive: lastAddresses.isVPNActive,
+            probe: lastProbe,
+            dnsLookupMs: lastDNSLookup,
+            gateway: lastAddresses.gateway,
+            dnsServers: lastAddresses.dnsServers,
+            speed: lastSpeed,
+            outages: history.outages
+        ))
     }
 
     /// Applies a new connection status everywhere it shows: notification, icon, menu and outage history.
@@ -144,6 +194,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
         history.record(status)
         menuBuilder.updateLastOutage(history.summary())
         if status == .noNetwork {
+            lastProbe = nil
+            lastDNSLookup = nil
             menuBuilder.updateProbe(nil)
             menuBuilder.resetDNSLookup()
             menuBuilder.updateAddresses(IPAddressProvider.Addresses())
@@ -163,6 +215,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
         menuBuilder.onCopyGateway = { [weak self] _ in self?.showCopiedTooltip(text: "Gateway Copied") }
         menuBuilder.onCopyDNS     = { [weak self] _ in self?.showCopiedTooltip(text: "DNS Copied") }
         menuBuilder.onCopyExternalIP = { [weak self] _ in self?.showCopiedTooltip(text: "External IP Copied") }
+        menuBuilder.onCopyDiagnostics = { [weak self] _ in self?.showCopiedTooltip(text: "Diagnostics Copied") }
+        menuBuilder.diagnosticsText = { [weak self] in self?.diagnosticsReport() ?? "" }
         // Opening the Apple probe URL makes the portal redirect the browser to its login page.
         menuBuilder.onOpenCaptivePortal = {
             if let url = URL(string: ConnectivityChecker.defaultURLString) { NSWorkspace.shared.open(url) }
@@ -212,6 +266,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
         updateMenuAddresses(addresses)
         fetchExternalData()
         menuBuilder.applyVisibilityPreferences()
+        // Picks up a Clear in Settings and keeps the "today" count right across midnight.
+        menuBuilder.updateLastOutage(history.summary())
     }
 
     func menuDidClose(_ menu: NSMenu) {
