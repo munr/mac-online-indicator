@@ -181,8 +181,10 @@ final class StubURLProtocol: URLProtocol {
 
     nonisolated(unsafe) static var replies: [String: Reply] = [:]
     nonisolated(unsafe) static var requestCount = 0
+    /// Paths in the order requests started, e.g. ["/__down", "/__up"].
+    nonisolated(unsafe) static var requestedPaths: [String] = []
 
-    static func reset() { replies = [:]; requestCount = 0 }
+    static func reset() { replies = [:]; requestCount = 0; requestedPaths = [] }
 
     static func session() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
@@ -195,6 +197,7 @@ final class StubURLProtocol: URLProtocol {
 
     override func startLoading() {
         Self.requestCount += 1
+        Self.requestedPaths.append(request.url?.path ?? "")
         let reply = Self.replies[request.url?.host ?? ""] ?? Reply(status: 599)
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -409,5 +412,133 @@ final class IconSetTests: XCTestCase {
             XCTAssertNotNil(new, "\(old)")
             XCTAssertTrue(current.contains(new ?? []), "\(old)")
         }
+    }
+}
+
+// MARK: - AppState (check flow)
+
+final class AppStateTests: XCTestCase {
+
+    private let suiteName = "com.OnlineIndicator.tests.appstate.\(UUID().uuidString)"
+    private var defaults: UserDefaults!
+    private var monitor: NetworkMonitor!
+    private var addresses = IPAddressProvider.Addresses()
+
+    override func setUp() {
+        super.setUp()
+        StubURLProtocol.reset()
+        StubURLProtocol.replies["captive.apple.com"] = .init(body: "Success")
+        StubURLProtocol.replies["speed.cloudflare.com"] = .init()
+        defaults = UserDefaults(suiteName: suiteName)!
+        monitor = NetworkMonitor()
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        super.tearDown()
+    }
+
+    private func makeState() -> AppState {
+        AppState(networkMonitor: monitor,
+                 connectivityChecker: ConnectivityChecker(session: StubURLProtocol.session(),
+                                                          targets: { [ConnectivityChecker.defaultURLString] }),
+                 speedMonitor: NetworkSpeedMonitor(session: StubURLProtocol.session()),
+                 defaults: defaults,
+                 readAddresses: { [unowned self] in self.addresses },
+                 lookUpDNS: { $0(12) })
+    }
+
+    /// Runs one connectivity check and returns the status it reports.
+    private func check(_ state: AppState) -> AppState.ConnectionStatus? {
+        let done = expectation(description: "status")
+        var status: AppState.ConnectionStatus?
+        state.statusUpdateHandler = { s, _ in status = s; done.fulfill() }
+        state.forceRefreshPing()
+        wait(for: [done], timeout: 5)
+        state.statusUpdateHandler = nil
+        return status
+    }
+
+    /// Runs `start`, then waits until a speed test it triggered has finished.
+    private func waitForSpeedTest(_ state: AppState, after start: () -> Void) {
+        let done = expectation(description: "speed test")
+        state.speedMeasuringChangedHandler = { if !$0 { done.fulfill() } }
+        start()
+        wait(for: [done], timeout: 5)
+        state.speedMeasuringChangedHandler = nil
+    }
+
+    private var speedTestPaths: [String] { StubURLProtocol.requestedPaths.filter { $0.hasPrefix("/__") } }
+
+    func testNoNetworkReportsNoNetworkWithoutProbing() {
+        monitor.apply(isConnected: false, isMetered: false)
+        XCTAssertEqual(check(makeState()), .noNetwork)
+        XCTAssertEqual(StubURLProtocol.requestCount, 0)
+    }
+
+    func testProbeResultMapsToConnectedOrBlocked() {
+        monitor.apply(isConnected: true, isMetered: false)
+        let state = makeState()
+        XCTAssertEqual(check(state), .connected)
+        StubURLProtocol.replies["captive.apple.com"] = nil
+        XCTAssertEqual(check(state), .blocked)
+    }
+
+    func testNewWiFiNetworkResetsSpeedsThenRunsDownloadBeforeUpload() {
+        monitor.apply(isConnected: true, isMetered: false)
+        addresses.wifiName = "Home"
+        let state = makeState()
+        var resets = 0
+        var last: NetworkSpeedMonitor.Snapshot?
+        state.speedResetHandler = { resets += 1 }
+        state.speedSnapshotHandler = { last = $0 }
+
+        waitForSpeedTest(state) { XCTAssertEqual(check(state), .connected) }
+
+        XCTAssertEqual(resets, 1)
+        XCTAssertEqual(speedTestPaths, ["/__down", "/__up"])
+        XCTAssertNotNil(last?.downloadMbps)
+        XCTAssertNotNil(last?.uploadMbps)
+    }
+
+    func testMeteredSkipsAutomaticSpeedTestButNotAUserTap() {
+        monitor.apply(isConnected: true, isMetered: true)
+        addresses.wifiName = "iPhone"
+        let state = makeState()
+
+        XCTAssertEqual(check(state), .connected)
+        XCTAssertEqual(speedTestPaths, [])
+
+        waitForSpeedTest(state) { state.forceRefreshSpeed() }
+        XCTAssertEqual(speedTestPaths, ["/__down", "/__up"])
+    }
+
+    func testSpeedTestsSettingOffMeansNoSpeedTest() {
+        defaults.set(false, for: .runSpeedTests)
+        makeState().forceRefreshSpeed()
+        XCTAssertEqual(speedTestPaths, [])
+    }
+
+    func testTurningSpeedTestsOffBlanksTheSpeeds() {
+        let state = makeState()
+        var last: NetworkSpeedMonitor.Snapshot?
+        state.speedSnapshotHandler = { last = $0 }
+        waitForSpeedTest(state) { state.forceRefreshSpeed() }
+        XCTAssertNotNil(last?.downloadMbps)
+
+        state.stopSpeedTests()
+        XCTAssertNil(last?.downloadMbps)
+        XCTAssertNil(last?.uploadMbps)
+    }
+
+    func testVPNChangeIsReportedOnce() {
+        monitor.apply(isConnected: false, isMetered: false)
+        addresses.isVPNActive = true
+        let state = makeState()
+        var changes = 0
+        state.vpnStatusChangedHandler = { _ in changes += 1 }
+        _ = check(state)
+        _ = check(state)
+        XCTAssertEqual(changes, 1)
     }
 }

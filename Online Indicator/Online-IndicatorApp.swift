@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import AppKit
 import CoreLocation
@@ -130,6 +131,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
 
     /// Applies a new connection status everywhere it shows: notification, icon, menu and outage history.
     private func handleStatusUpdate(_ status: AppState.ConnectionStatus, _ addresses: IPAddressProvider.Addresses) {
+        if status != currentStatus {
+            Log.status.notice("Status: \(String(describing: self.currentStatus), privacy: .public) → \(String(describing: status), privacy: .public)")
+        }
         if statusChanges.isChange(to: status) {
             StatusNotifier.statusChanged(to: status)
         }
