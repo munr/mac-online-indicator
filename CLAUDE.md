@@ -113,9 +113,13 @@ All `UserDefaults` keys are defined in `UserDefaultsKeys.swift` as `UserDefaults
 
 `StatusNotifier` posts local notifications (connectivity change, VPN drop) when the opt-in `notifyOnStatusChange` setting is on. `StatusChangeTracker` decides what counts as a change: going online counts at once, going offline only after two results in a row agree (so one failed probe or a Wi-Fi switch doesn't notify), and the first confirmed status after launch is a baseline. `ConnectionHistory` keeps only the most recent outage in memory (outages under 10 s are ignored) and feeds the Last Outage row.
 
+### Logging
+
+`Log.swift` defines `os.Logger` channels (`status`, `probe`, `speed`, `dns`) under subsystem `com.munr.onlineindicator`. Log state changes and failures, not every cycle. IP addresses, SSIDs and probe hosts are `privacy: .private`; mark only non-identifying values `.public`. Files that log need `import os` (`MemberImportVisibility` is on).
+
 ### Tests
 
-`OnlineIndicatorTests/` is a synchronized-folder unit-test target hosted by the app (`@testable import Online_Indicator`); `AppDelegate` returns early from `applicationDidFinishLaunching` when running under XCTest. Console noise about `com.apple.linkd.autoShortcut` is harmless. `ConnectivityChecker` and `CachedFetcher` take an injectable `URLSession` (and `CachedFetcher` a clock); tests use `StubURLProtocol` in `OnlineIndicatorTests.swift` to fake responses. New code with real logic gets a test here. `.github/workflows/test.yml` runs the suite on every pull request and push to `main`.
+`OnlineIndicatorTests/` is a synchronized-folder unit-test target hosted by the app (`@testable import Online_Indicator`); `AppDelegate` returns early from `applicationDidFinishLaunching` when running under XCTest. Console noise about `com.apple.linkd.autoShortcut` is harmless. `ConnectivityChecker`, `NetworkSpeedMonitor` and `CachedFetcher` take an injectable `URLSession` (and `CachedFetcher` a clock); tests use `StubURLProtocol` in `OnlineIndicatorTests.swift` to fake responses. `AppState` takes its monitor, checker, speed monitor, `UserDefaults`, address reader and DNS lookup in `init`, and `NetworkMonitor.apply(isConnected:isMetered:)` sets path state without starting the real monitor, so `AppStateTests` drive the whole check flow. The app target uses `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`: default arguments run outside the main actor, so resolve main-actor defaults inside `init` (see `AppState.init`). New code with real logic gets a test here. `.github/workflows/test.yml` runs the suite on every pull request and push to `main`.
 
 ### Key files
 

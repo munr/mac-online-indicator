@@ -1,3 +1,4 @@
+import os
 import Foundation
 
 /// Measures download speed, upload speed, and ping latency on demand.
@@ -31,13 +32,20 @@ final class NetworkSpeedMonitor {
     private static let uploadURL   = URL(string: "https://speed.cloudflare.com/__up")!
     private let uploadPayload = Data(count: 5_000_000)
 
-    private let session: URLSession = {
+    private let session: URLSession
+
+    /// `session` is injectable so tests can stub the network.
+    init(session: URLSession = NetworkSpeedMonitor.makeSession()) {
+        self.session = session
+    }
+
+    private static func makeSession() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest  = 60
         config.timeoutIntervalForResource = 60
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: config)
-    }()
+    }
 
     // MARK: - Control
 
@@ -87,6 +95,13 @@ final class NetworkSpeedMonitor {
     }
 
     private func finish(download: Double?, upload: Double?) {
+        if isCancelled {
+            Log.speed.info("Speed test cancelled")
+        } else {
+            let down = download.map { String(format: "%.1f Mbps", $0) } ?? "failed"
+            let up   = upload.map { String(format: "%.1f Mbps", $0) } ?? "failed"
+            Log.speed.info("Speed test: down \(down, privacy: .public), up \(up, privacy: .public)")
+        }
         snapshot.downloadMbps = isCancelled ? nil : download
         snapshot.uploadMbps   = isCancelled ? nil : upload
         isMeasuring = false

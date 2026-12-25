@@ -91,6 +91,18 @@ Then open the app normally.
 
 <br>
 
+## Reporting a Problem
+
+Online Indicator writes what it sees (status changes, failed checks, DNS failures, speed test results) to the macOS log. To include the last hour in a bug report, run this in Terminal and attach the output:
+
+```bash
+log show --last 1h --info --predicate 'subsystem == "com.munr.onlineindicator"'
+```
+
+IP addresses, Wi-Fi names and the URLs you check are redacted as `<private>`.
+
+<br>
+
 ## Privacy Policy
 
 Online Indicator collects no data. Period.

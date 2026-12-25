@@ -422,7 +422,7 @@ struct SettingsView: View {
 
     private func applyPingURL() {
         let targets = ConnectivityChecker.parseTargets(pingURL)
-        if !targets.allSatisfy(ConnectivityChecker.isValidTarget) || targets.count > ConnectivityChecker.maxTargets {
+        if !targets.allSatisfy({ ConnectivityChecker.isValidTarget($0) }) || targets.count > ConnectivityChecker.maxTargets {
             withAnimation { pingURLInvalid = true }
             return
         }

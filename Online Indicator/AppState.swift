@@ -1,12 +1,39 @@
+import os
 import AppKit
 
 final class AppState {
 
     static let shared = AppState()
 
-    private let networkMonitor = NetworkMonitor()
-    private let connectivityChecker = ConnectivityChecker()
-    private let speedMonitor = NetworkSpeedMonitor()
+    private let networkMonitor: NetworkMonitor
+    private let connectivityChecker: ConnectivityChecker
+    private let speedMonitor: NetworkSpeedMonitor
+    private let defaults: UserDefaults
+    private let readAddresses: () -> IPAddressProvider.Addresses
+    private let lookUpDNS: (@escaping (Double?) -> Void) -> Void
+
+    /// Everything that touches the system or the network is injectable so tests can drive the flow.
+    init(networkMonitor: NetworkMonitor = NetworkMonitor(),
+         connectivityChecker: ConnectivityChecker = ConnectivityChecker(),
+         speedMonitor: NetworkSpeedMonitor = NetworkSpeedMonitor(),
+         defaults: UserDefaults = .standard,
+         readAddresses: (() -> IPAddressProvider.Addresses)? = nil,
+         lookUpDNS: ((@escaping (Double?) -> Void) -> Void)? = nil) {
+        self.networkMonitor      = networkMonitor
+        self.connectivityChecker = connectivityChecker
+        self.speedMonitor        = speedMonitor
+        self.defaults            = defaults
+        // Resolved here, not as default arguments: those are evaluated outside the main actor.
+        self.readAddresses       = readAddresses ?? { IPAddressProvider.current() }
+        self.lookUpDNS           = lookUpDNS ?? { ConnectivityChecker.measureDNSLookup(completion: $0) }
+
+        speedMonitor.snapshotHandler = { [weak self] snapshot in
+            self?.speedSnapshotHandler?(snapshot)
+        }
+        speedMonitor.measuringChangedHandler = { [weak self] measuring in
+            self?.speedMeasuringChangedHandler?(measuring)
+        }
+    }
 
     private var refreshTimer: Timer?
     private var debounceTimer: Timer?
@@ -38,11 +65,11 @@ final class AppState {
     var speedResetHandler: (() -> Void)?
 
     var refreshInterval: TimeInterval {
-        let saved = UserDefaults.standard.double(for: .refreshInterval)
+        let saved = defaults.double(for: .refreshInterval)
         return saved == 0 ? 30 : saved
     }
 
-    private var speedTestsEnabled: Bool { UserDefaults.standard.bool(for: .runSpeedTests, default: true) }
+    private var speedTestsEnabled: Bool { defaults.bool(for: .runSpeedTests, default: true) }
 
     // MARK: - Public Start
 
@@ -66,18 +93,11 @@ final class AppState {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
+            Log.status.info("Woke from sleep; re-checking")
             self?.debouncedImmediateCheck()
         }
 
-        speedMonitor.snapshotHandler = { [weak self] snapshot in
-            self?.speedSnapshotHandler?(snapshot)
-        }
-
-        speedMonitor.measuringChangedHandler = { [weak self] measuring in
-            self?.speedMeasuringChangedHandler?(measuring)
-        }
-
-        lastWifiSSID = IPAddressProvider.current().wifiName
+        lastWifiSSID = readAddresses().wifiName
 
         startTimer()
 
@@ -120,7 +140,10 @@ final class AppState {
     /// For speed tests the app starts itself (launch, Wi-Fi or VPN change): skipped on a metered
     /// connection, since each run transfers about 30 MB.
     func refreshSpeedAutomatically() {
-        guard !networkMonitor.isMetered else { return }
+        guard !networkMonitor.isMetered else {
+            Log.speed.info("Skipped automatic speed test on a metered connection")
+            return
+        }
         forceRefreshSpeed()
     }
 
@@ -160,18 +183,20 @@ final class AppState {
         hasChecked = true
 
         // One snapshot for the synchronous handlers below; the async probe result re-reads.
-        let addresses = IPAddressProvider.current()
+        let addresses = readAddresses()
 
         let ssidChanged = addresses.wifiName != lastWifiSSID
         lastWifiSSID = addresses.wifiName
 
         if ssidChanged {
+            Log.status.info("Wi-Fi network changed to \(addresses.wifiName ?? "none", privacy: .private)")
             speedResetHandler?()
         }
 
         let previousVPNActive = isVPNActive
         isVPNActive = addresses.isVPNActive
         if isVPNActive != previousVPNActive {
+            Log.status.notice("VPN \(self.isVPNActive ? "connected" : "disconnected", privacy: .public)")
             vpnStatusChangedHandler?(addresses)
         }
 
@@ -188,14 +213,15 @@ final class AppState {
 
         // Attempt outbound requests (delivered on the main thread)
         connectivityChecker.checkOutboundConnection { [weak self] result in
-            self?.probeResultHandler?(result)
+            guard let self else { return }
+            self.probeResultHandler?(result)
             // The probe can take up to 5 s; re-read so the icon doesn't show a stale SSID/VPN state.
-            self?.statusUpdateHandler?(result.reachable ? .connected : .blocked, IPAddressProvider.current())
+            self.statusUpdateHandler?(result.reachable ? .connected : .blocked, self.readAddresses())
             if let ms = result.latencyMs {
-                self?.speedMonitor.updatePing(ms)
+                self.speedMonitor.updatePing(ms)
             }
             if ssidChanged && result.reachable {
-                self?.refreshSpeedAutomatically()
+                self.refreshSpeedAutomatically()
             }
         }
     }
@@ -204,8 +230,9 @@ final class AppState {
     private func measureDNSLookup() {
         guard !dnsLookupInFlight else { return }
         dnsLookupInFlight = true
-        ConnectivityChecker.measureDNSLookup { [weak self] ms in
+        lookUpDNS { [weak self] ms in
             DispatchQueue.main.async {
+                if ms == nil { Log.dns.notice("DNS lookup failed: the resolver didn't answer") }
                 self?.dnsLookupInFlight = false
                 self?.dnsLookupHandler?(ms)
             }

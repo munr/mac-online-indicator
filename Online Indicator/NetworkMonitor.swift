@@ -14,14 +14,20 @@ class NetworkMonitor {
     func startMonitoring() {
         monitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
-                self?.isConnected = path.status == .satisfied
-                self?.isMetered = path.isExpensive || path.isConstrained
-                self?.pathChangedHandler?()
+                self?.apply(isConnected: path.status == .satisfied,
+                            isMetered: path.isExpensive || path.isConstrained)
             }
         }
 
         // Not read from `currentPath` here: right after start() it still reports `unsatisfied`.
         // The first pathUpdateHandler call delivers the real initial state.
         monitor.start(queue: queue)
+    }
+
+    /// Takes a new path state (main thread). Tests call it directly instead of starting the monitor.
+    func apply(isConnected: Bool, isMetered: Bool) {
+        self.isConnected = isConnected
+        self.isMetered = isMetered
+        pathChangedHandler?()
     }
 }

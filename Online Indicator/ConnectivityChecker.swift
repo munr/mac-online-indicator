@@ -1,3 +1,4 @@
+import os
 import Foundation
 
 /// Outcome of one probe cycle across all configured targets.
@@ -69,10 +70,13 @@ final class ConnectivityChecker {
     private var generation = 0   // main thread only; lets a newer check discard an older one
 
     private let session: URLSession
+    private let defaultTargets: () -> [String]
 
-    /// `session` is injectable so tests can stub the network.
-    init(session: URLSession = ConnectivityChecker.makeSession()) {
+    /// `session` and `targets` are injectable so tests can stub the network and ignore saved settings.
+    init(session: URLSession = ConnectivityChecker.makeSession(),
+         targets: @escaping () -> [String] = { ConnectivityChecker.targets }) {
         self.session = session
+        self.defaultTargets = targets
     }
 
     private static func makeSession() -> URLSession {
@@ -95,9 +99,10 @@ final class ConnectivityChecker {
 
     /// Probes every target in parallel. Must be called on the main thread; `completion`
     /// is delivered on the main thread, and not at all if a newer check superseded this one.
-    func checkOutboundConnection(targets: [String] = ConnectivityChecker.targets,
+    func checkOutboundConnection(targets: [String]? = nil,
                                  completion: @escaping (ProbeResult) -> Void) {
 
+        let targets = targets ?? defaultTargets()
         cancelPending()
         let gen = generation
 
@@ -149,13 +154,18 @@ final class ConnectivityChecker {
             self.currentTasks = []
             lock.lock(); let results = outcomes.compactMap { $0 }; lock.unlock()
             let ok = results.filter(\.ok)
-            completion(ProbeResult(
+            let result = ProbeResult(
                 reachable: !ok.isEmpty,
                 latencyMs: ok.first?.ms,
                 total: targets.count,
                 failedHosts: results.filter { !$0.ok }.map(\.host),
                 captivePortal: results.contains { $0.portal }
-            ))
+            )
+            if !result.failedHosts.isEmpty {
+                Log.probe.notice("\(result.failedHosts.count, privacy: .public)/\(result.total, privacy: .public) probes failed: \(result.failedHosts.joined(separator: ", "), privacy: .private)")
+            }
+            if result.captivePortal { Log.probe.notice("Captive portal detected") }
+            completion(result)
         }
     }
 }
