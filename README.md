@@ -10,8 +10,8 @@ A macOS menu bar app that shows real internet connectivity at a glance.
 <br>
 <p align="center">
   <a href="#"><img src="https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple&style=flat&color=%23FF5C60"></a>
-  <a href="https://github.com/munr/OnlineIndicator/releases" target="_blank"><img src="https://img.shields.io/github/v/release/munr/OnlineIndicator?style=flat&color=%23FAC800"></a>
-  <a href="https://github.com/munr/OnlineIndicator/blob/main/LICENSE" target="_blank"><img src="https://img.shields.io/github/license/munr/OnlineIndicator?style=flat&color=%2334C759"></a>
+  <a href="https://github.com/munr/mac-online-indicator/releases" target="_blank"><img src="https://img.shields.io/github/v/release/munr/mac-online-indicator?style=flat&color=%23FAC800"></a>
+  <a href="https://github.com/munr/mac-online-indicator/blob/main/LICENSE" target="_blank"><img src="https://img.shields.io/github/license/munr/mac-online-indicator?style=flat&color=%2334C759"></a>
 </p>
 <br>
 
@@ -33,7 +33,7 @@ Your menu bar deserves better than a grey Wi-Fi symbol that tells you nothing. O
 - Red when there's no network
 
 🎨 **Choose your icon set** <br>
-Pick from 17 ready-made icon sets — WiFi, Status, Shield, Globe, Network, and more — applied in one tap. The active set is shown at a glance in Settings.
+Pick from 15 ready-made icon sets — WiFi, Lock, Signals, Globe, Network, and more — applied in one tap. Every state has its own shape as well as its own colour, so the icon reads without relying on colour. The active set is shown at a glance in Settings.
 
 📋 **At-a-glance connection overview** <br>
 A card-style dropdown gives you a full picture of your connection the moment you click:
@@ -51,7 +51,7 @@ A colour-coded ring around the menu bar icon reflects your Wi-Fi signal strength
 When a VPN is active, a styled pill badge appears next to your external IP in the menu header so you always know when you're tunnelled.
 
 📡 **Flexible monitoring** <br>
-Choose any URL to ping and set how often the check runs, from every 30 seconds to once an hour.
+Choose up to five URLs to check and how often the check runs, every 30 seconds or longer.
 
 👀 **Quick IP peek** <br>
 Your local IPv4, IPv6, and external IP are always one click away in the menu — tap to copy instantly.

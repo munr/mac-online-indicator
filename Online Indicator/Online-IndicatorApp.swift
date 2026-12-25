@@ -66,6 +66,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
         windowCoordinator.onCheckForSparkleUpdates = { [weak self] in
             self?.updaterController.checkForUpdates(nil)
         }
+        IconPreferences.migrateRetiredSets()
         setupStatusItem()
 
         AppState.shared.statusUpdateHandler = { [weak self] status, addresses in

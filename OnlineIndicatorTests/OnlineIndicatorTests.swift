@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 @testable import Online_Indicator
 
 // MARK: - UserDefaults.Key
@@ -368,5 +369,45 @@ final class StatusChangeTrackerTests: XCTestCase {
         var t = StatusChangeTracker()
         XCTAssertFalse(t.isChange(to: .blocked))    // launch race
         XCTAssertFalse(t.isChange(to: .connected))  // so no "Back online"
+    }
+}
+
+// MARK: - Icon sets
+
+final class IconSetTests: XCTestCase {
+
+    func testEverySymbolExists() {
+        for set in iconSets {
+            for symbol in [set.connectedSymbol, set.blockedSymbol, set.noNetworkSymbol] {
+                XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "\(set.name): \(symbol)")
+            }
+        }
+    }
+
+    /// Colour alone can't tell the states apart for colour-blind users, so each needs its own shape.
+    func testEachStateHasItsOwnSymbol() {
+        for set in iconSets {
+            XCTAssertEqual(Set([set.connectedSymbol, set.blockedSymbol, set.noNetworkSymbol]).count, 3, set.name)
+        }
+        let d = IconPreferences.self
+        XCTAssertEqual(Set([.connected, .blocked, .noNetwork].map { d.defaultSlot(for: $0).symbolName }).count, 3)
+    }
+
+    func testRetiredSetsMigrateToCurrentSets() {
+        XCTAssertEqual(IconPreferences.migratedSymbols(for: ["wifi", "wifi", "wifi.slash"]),
+                       ["wifi", "wifi.exclamationmark", "wifi.slash"])
+        XCTAssertNil(IconPreferences.migratedSymbols(for: ["wifi", "wifi.exclamationmark", "wifi.slash"]))
+        XCTAssertNil(IconPreferences.migratedSymbols(for: ["lock.open.fill", "lock.fill", "lock.slash"]))
+
+        // Every migration target must be a set that exists today, or the picker shows "Custom".
+        let current = iconSets.map { [$0.connectedSymbol, $0.blockedSymbol, $0.noNetworkSymbol] }
+        for old in [["wifi", "wifi", "wifi.slash"], ["bolt.fill", "bolt.fill", "bolt.slash"],
+                    ["globe", "globe", "wifi.slash"], ["circle.fill", "circle.fill", "circle.fill"],
+                    ["cloud.fill", "cloud", "cloud.fill"], ["heart.fill", "heart.fill", "heart.slash"],
+                    ["flag.fill", "flag.fill", "flag.slash"]] {
+            let new = IconPreferences.migratedSymbols(for: old)
+            XCTAssertNotNil(new, "\(old)")
+            XCTAssertTrue(current.contains(new ?? []), "\(old)")
+        }
     }
 }

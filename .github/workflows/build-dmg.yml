@@ -76,7 +76,7 @@ jobs:
 
       - name: Install Sparkle generate_appcast
         run: |
-          curl -sSL "https://github.com/sparkle-project/Sparkle/releases/download/2.6.4/Sparkle-2.6.4.tar.xz" -o /tmp/sparkle.txz
+          curl -sSL "https://github.com/sparkle-project/Sparkle/releases/download/2.9.1/Sparkle-2.9.1.tar.xz" -o /tmp/sparkle.txz
           tar xf /tmp/sparkle.txz bin/generate_appcast
 
       - name: Regenerate appcast and push to main
