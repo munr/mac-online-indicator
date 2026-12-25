@@ -41,8 +41,10 @@ jobs:
       - name: Extract App from Archive
         run: |
           mkdir -p "${{ github.workspace }}/build/export"
-          cp -r "${{ github.workspace }}/build/OnlineIndicator.xcarchive/Products/Applications/Online Indicator.app" \
+          # ditto, not cp -r: cp follows the symlinks inside Sparkle.framework, which breaks the signature.
+          ditto "${{ github.workspace }}/build/OnlineIndicator.xcarchive/Products/Applications/Online Indicator.app" \
                 "${{ github.workspace }}/build/export/Online Indicator.app"
+          codesign --verify --deep --strict "${{ github.workspace }}/build/export/Online Indicator.app"
 
       - name: Install create-dmg
         run: brew install create-dmg
