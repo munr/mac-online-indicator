@@ -320,9 +320,9 @@ final class MenuBuilder: NSObject {
 
     private var isMeasuringSpeed = false
 
-    func setSpeedMeasuring(_ measuring: Bool) {
-        isMeasuringSpeed = measuring
-        statsBarView?.setMeasuring(measuring)
+    func setSpeedStage(_ stage: NetworkSpeedMonitor.Stage?) {
+        isMeasuringSpeed = stage != nil
+        statsBarView?.setStage(stage)
     }
 
     func updateSpeedTestMode(_ mode: AppState.SpeedTestMode) {

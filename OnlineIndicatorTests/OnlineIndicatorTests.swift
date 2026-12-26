@@ -558,10 +558,10 @@ final class AppStateTests: XCTestCase {
     /// Runs `start`, then waits until a speed test it triggered has finished.
     private func waitForSpeedTest(_ state: AppState, after start: () -> Void) {
         let done = expectation(description: "speed test")
-        state.speedMeasuringChangedHandler = { if !$0 { done.fulfill() } }
+        state.speedStageChangedHandler = { if $0 == nil { done.fulfill() } }
         start()
         wait(for: [done], timeout: 5)
-        state.speedMeasuringChangedHandler = nil
+        state.speedStageChangedHandler = nil
     }
 
     private var speedTestPaths: [String] { StubURLProtocol.requestedPaths.filter { $0.hasPrefix("/__") } }
@@ -624,6 +624,41 @@ final class AppStateTests: XCTestCase {
         XCTAssertNotNil(last?.downloadMbps)
 
         state.stopSpeedTests()
+        XCTAssertNil(last?.downloadMbps)
+        XCTAssertNil(last?.uploadMbps)
+    }
+
+    func testSpeedTestReportsDownloadThenUploadWithTheDownloadResult() {
+        let state = makeState()
+        var stages: [NetworkSpeedMonitor.Stage?] = []
+        var last: NetworkSpeedMonitor.Snapshot?
+        let done = expectation(description: "speed test")
+        state.speedStageChangedHandler = { stages.append($0) }
+        state.speedSnapshotHandler = { last = $0; done.fulfill() }
+        state.forceRefreshSpeed()
+        wait(for: [done], timeout: 5)
+        XCTAssertNotNil(last?.downloadMbps)
+        XCTAssertEqual(stages, [.download, .upload(download: last?.downloadMbps), nil])
+    }
+
+    func testCancellingDuringUploadClearsBothSpeeds() {
+        let state = makeState()
+        var last: NetworkSpeedMonitor.Snapshot?
+        var sawDownload = false
+        let done = expectation(description: "cancelled")
+        state.speedSnapshotHandler = { last = $0 }
+        state.speedStageChangedHandler = { stage in
+            if case .upload(let download) = stage {
+                sawDownload = download != nil
+                DispatchQueue.main.async { state.stopSpeedTests() }
+            } else if stage == nil {
+                DispatchQueue.main.async { done.fulfill() }  // after the final snapshot
+            }
+        }
+        state.forceRefreshSpeed()
+        wait(for: [done], timeout: 5)
+        XCTAssertTrue(sawDownload)
+        XCTAssertNotNil(last)
         XCTAssertNil(last?.downloadMbps)
         XCTAssertNil(last?.uploadMbps)
     }
@@ -790,6 +825,19 @@ final class MenuViewTests: XCTestCase {
         let heights = bar.subviews.compactMap { $0 as? NSStackView }.map(\.frame.height)
         XCTAssertEqual(heights.count, 3)
         XCTAssertGreaterThan(heights.min() ?? 0, 30, "A squashed column hides its header and value")
+    }
+
+    func testOnlyTheSpeedBeingMeasuredAnimates() {
+        let bar = MenuStatsBarView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 68))
+        var active: [Bool] { bar.subviews.compactMap { $0 as? SpeedActivityView }.map(\.isActive) }
+        XCTAssertEqual(active, [false, false])
+        bar.setStage(.download)
+        XCTAssertEqual(active, [true, false])
+        bar.setStage(.upload(download: 55.3))
+        XCTAssertEqual(active, [false, true])
+        XCTAssertTrue(bar.accessibilityLabel()?.contains("download 55.3 Mbps") ?? false)
+        bar.setStage(nil)
+        XCTAssertEqual(active, [false, false])
     }
 
     func testSpeedHintExplainsEmptySpeeds() {
