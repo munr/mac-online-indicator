@@ -5,6 +5,14 @@
         <description>Release updates for Online Indicator</description>
         <language>en</language>
         <item>
+            <title>1.7.2</title>
+            <pubDate>Sat, 26 Dec 2026 01:18:54 +0000</pubDate>
+            <sparkle:version>1.7.2</sparkle:version>
+            <sparkle:shortVersionString>1.7.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/munr/mac-online-indicator/releases/download/v1.7.2/OnlineIndicator-v1.7.2.dmg" length="2102874" type="application/octet-stream" sparkle:edSignature="gzCSY3OYYAjP3M+Uikxnt2I3UtzNqykGeP5ZN/J0WFKTBBx2bzw5LbAmz5amP95reImJ6ZGTxjHwYSShKYTsAw=="/>
+        </item>
+        <item>
             <title>1.7.1</title>
             <pubDate>Fri, 25 Dec 2026 20:25:26 +0000</pubDate>
             <sparkle:version>1.7.1</sparkle:version>
@@ -19,14 +27,6 @@
             <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
             <enclosure url="https://github.com/munr/mac-online-indicator/releases/download/v1.7.0/OnlineIndicator-v1.7.0.dmg" length="3819685" type="application/octet-stream" sparkle:edSignature="3q0vNQH7TB5/Qrp8UH0SS7fVpat/NEFCsXqfstLm0J8ezav6GIMGYVVKMFBbAm+fjLZqUxgdaxyBAbB+9vb3Ag=="/>
-        </item>
-        <item>
-            <title>1.6.2</title>
-            <pubDate>Mon, 09 Nov 2026 00:44:50 +0000</pubDate>
-            <sparkle:version>1.6.2</sparkle:version>
-            <sparkle:shortVersionString>1.6.2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/munr/mac-online-indicator/releases/download/v1.6.2/OnlineIndicator-v1.6.2.dmg" length="3737921" type="application/octet-stream" sparkle:edSignature="ipqx4rV3FvXBbWRVUgMj8+IxScD4vkQjLH3gfBzUKPPcRj2b1xXI1RctZkga9uVIzAIrT61jpAiX703fm6QqCA=="/>
         </item>
     </channel>
 </rss>
