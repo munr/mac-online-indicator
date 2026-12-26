@@ -91,8 +91,12 @@ final class MenuStatsBarView: MenuHoverView {
     }
 
     private func makeDivider() -> NSView {
+        // Not `.separator`: that can take itself for a horizontal line 1 pt tall, and the divider pinned
+        // to the DOWN column then squashes the column out of sight.
         let line = NSBox()
-        line.boxType = .separator
+        line.boxType     = .custom
+        line.borderWidth = 0
+        line.fillColor   = .separatorColor
         return line
     }
 
