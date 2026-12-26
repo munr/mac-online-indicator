@@ -14,19 +14,26 @@ final class NetworkSpeedMonitor {
         var pingHistory:  [Double] = []
     }
 
+    /// What a running test is measuring. Upload comes second, so it carries the download result.
+    enum Stage: Equatable {
+        case download
+        case upload(download: Double?)
+    }
+
     static let pingHistoryLength = 20
 
     var snapshotHandler: ((Snapshot) -> Void)?
-    var measuringChangedHandler: ((Bool) -> Void)?
+    /// `nil` when no test is running.
+    var stageChangedHandler: ((Stage?) -> Void)?
     private(set) var snapshot = Snapshot()
 
     private var downloadTask: URLSessionDownloadTask?
     private var uploadTask: URLSessionDataTask?
     private var isCancelled = false
-    private var isMeasuring = false {
+    private var stage: Stage? {
         didSet {
-            guard isMeasuring != oldValue else { return }
-            measuringChangedHandler?(isMeasuring)
+            guard stage != oldValue else { return }
+            stageChangedHandler?(stage)
         }
     }
 
@@ -55,13 +62,13 @@ final class NetworkSpeedMonitor {
 
     /// Main thread only, like everything else on this class; the work itself is async URLSession tasks.
     func runNow() {
-        guard !isMeasuring else { return }
-        isMeasuring = true
+        guard stage == nil else { return }
         isCancelled = false
+        stage = .download
         measureSpeeds()
     }
 
-    /// Cancelled tasks complete with `nil`, so the normal completion path clears `isMeasuring`.
+    /// Cancelled tasks complete with `nil`, so the normal completion path clears `stage`.
     func cancel() {
         isCancelled = true
         downloadTask?.cancel()
@@ -99,6 +106,7 @@ final class NetworkSpeedMonitor {
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard !self.isCancelled else { return self.finish(download: nil, upload: nil) }
+                self.stage = .upload(download: dl)
                 self.measureUpload { [weak self] ul in
                     DispatchQueue.main.async { self?.finish(download: dl, upload: ul) }
                 }
@@ -116,7 +124,7 @@ final class NetworkSpeedMonitor {
         }
         snapshot.downloadMbps = isCancelled ? nil : download
         snapshot.uploadMbps   = isCancelled ? nil : upload
-        isMeasuring = false
+        stage = nil
         snapshotHandler?(snapshot)
     }
 

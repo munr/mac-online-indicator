@@ -94,8 +94,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, CLLocationMa
             self?.menuBuilder.updateSpeedSnapshot(snapshot)
         }
 
-        AppState.shared.speedMeasuringChangedHandler = { [weak self] measuring in
-            self?.menuBuilder.setSpeedMeasuring(measuring)
+        AppState.shared.speedStageChangedHandler = { [weak self] stage in
+            self?.menuBuilder.setSpeedStage(stage)
         }
 
         AppState.shared.speedResetHandler = { [weak self] in

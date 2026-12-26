@@ -30,8 +30,8 @@ final class AppState {
         speedMonitor.snapshotHandler = { [weak self] snapshot in
             self?.speedSnapshotHandler?(snapshot)
         }
-        speedMonitor.measuringChangedHandler = { [weak self] measuring in
-            self?.speedMeasuringChangedHandler?(measuring)
+        speedMonitor.stageChangedHandler = { [weak self] stage in
+            self?.speedStageChangedHandler?(stage)
         }
     }
 
@@ -61,7 +61,7 @@ final class AppState {
     /// Called with the DNS lookup time in ms, or nil if the resolver didn't answer.
     var dnsLookupHandler: ((Double?) -> Void)?
     var speedSnapshotHandler: ((NetworkSpeedMonitor.Snapshot) -> Void)?
-    var speedMeasuringChangedHandler: ((Bool) -> Void)?
+    var speedStageChangedHandler: ((NetworkSpeedMonitor.Stage?) -> Void)?
     var speedResetHandler: (() -> Void)?
 
     var refreshInterval: TimeInterval {

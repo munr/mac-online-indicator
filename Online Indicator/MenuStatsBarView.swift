@@ -16,6 +16,8 @@ final class MenuStatsBarView: MenuHoverView {
     private let pingLabel     = NSTextField(labelWithString: "")
     private let hintLabel     = NSTextField(labelWithString: "")
     private let pingSparkline = SparklineView()
+    private let downActivity  = SpeedActivityView(direction: .down)
+    private let upActivity    = SpeedActivityView(direction: .up)
 
     private var isMeasuring = false
     private var hasSpeeds   = false
@@ -39,7 +41,7 @@ final class MenuStatsBarView: MenuHoverView {
         let speedDivider = makeDivider()
         let pingDivider  = makeDivider()
 
-        [highlightView, down, up, ping, speedDivider, pingDivider, hintLabel, pingSparkline].forEach {
+        [highlightView, down, up, ping, speedDivider, pingDivider, hintLabel, pingSparkline, downActivity, upActivity].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             addSubview($0)
         }
@@ -73,6 +75,10 @@ final class MenuStatsBarView: MenuHoverView {
 
             hintLabel.centerXAnchor.constraint(equalTo: down.trailingAnchor),
             hintLabel.centerYAnchor.constraint(equalTo: pingSparkline.centerYAnchor),
+            downActivity.centerXAnchor.constraint(equalTo: downLabel.centerXAnchor),
+            downActivity.centerYAnchor.constraint(equalTo: downLabel.centerYAnchor),
+            upActivity.centerXAnchor.constraint(equalTo: upLabel.centerXAnchor),
+            upActivity.centerYAnchor.constraint(equalTo: upLabel.centerYAnchor),
             pingSparkline.centerXAnchor.constraint(equalTo: ping.centerXAnchor),
             pingSparkline.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
         ])
@@ -108,12 +114,26 @@ final class MenuStatsBarView: MenuHoverView {
         updatePingHistory([])
     }
 
-    func setMeasuring(_ measuring: Bool) {
-        isMeasuring = measuring
-        if measuring {
+    /// The speed being measured animates; one still waiting its turn is a dimmed dash.
+    func setStage(_ stage: NetworkSpeedMonitor.Stage?) {
+        isMeasuring = stage != nil
+        switch stage {
+        case .download:
             show("…", in: downLabel)
+            show(menuNoValue, in: upLabel)
+        case .upload(let download):
+            showSpeed(download, in: downLabel)
             show("…", in: upLabel)
+        case nil:
+            break
         }
+        let isDownloading = stage == .download
+        let isUploading   = isMeasuring && !isDownloading
+        // Transparent, not hidden: a stack view collapses around hidden views.
+        downLabel.alphaValue  = isDownloading ? 0 : 1
+        upLabel.alphaValue    = isUploading ? 0 : (isDownloading ? 0.4 : 1)
+        downActivity.isActive = isDownloading
+        upActivity.isActive   = isUploading
         updateHint()
     }
 
@@ -126,16 +146,16 @@ final class MenuStatsBarView: MenuHoverView {
     }
 
     func updateSpeed(download: Double?, upload: Double?) {
-        for (speed, label) in [(download, downLabel), (upload, upLabel)] {
-            if let speed {
-                let (value, unit) = formatSpeed(speed)
-                show(value, unit, in: label)
-            } else {
-                show(menuNoValue, in: label)
-            }
-        }
+        showSpeed(download, in: downLabel)
+        showSpeed(upload, in: upLabel)
         hasSpeeds = download != nil || upload != nil
         updateHint()
+    }
+
+    private func showSpeed(_ mbps: Double?, in label: NSTextField) {
+        guard let mbps else { return show(menuNoValue, in: label) }
+        let (value, unit) = formatSpeed(mbps)
+        show(value, unit, in: label)
     }
 
     /// Value and unit on one line, e.g. "243 ms".
