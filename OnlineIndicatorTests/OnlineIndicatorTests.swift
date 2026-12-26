@@ -783,6 +783,15 @@ final class MenuViewTests: XCTestCase {
         XCTAssertFalse(row.isInteractive)
     }
 
+    func testStatsBarColumnsAreAllFullHeight() {
+        let bar = MenuStatsBarView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 68))
+        bar.updateSpeed(download: 55.3, upload: 22)
+        bar.layoutSubtreeIfNeeded()
+        let heights = bar.subviews.compactMap { $0 as? NSStackView }.map(\.frame.height)
+        XCTAssertEqual(heights.count, 3)
+        XCTAssertGreaterThan(heights.min() ?? 0, 30, "A squashed column hides its header and value")
+    }
+
     func testSpeedHintExplainsEmptySpeeds() {
         func hint(_ mode: AppState.SpeedTestMode, measuring: Bool = false, speeds: Bool = false) -> String {
             MenuStatsBarView.speedHint(mode, isMeasuring: measuring, hasSpeeds: speeds)
