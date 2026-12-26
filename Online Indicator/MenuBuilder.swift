@@ -71,7 +71,7 @@ final class MenuBuilder: NSObject {
 
         // 2. Stats bar
         m.addItem(.separator())
-        let stats = MenuStatsBarView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 68))
+        let stats = MenuStatsBarView(frame: NSRect(x: 0, y: 0, width: MenuLayout.menuWidth, height: 72))
         stats.onRefresh = { [weak self] in
             self?.onRefreshPing?()
             self?.onRefreshSpeed?()

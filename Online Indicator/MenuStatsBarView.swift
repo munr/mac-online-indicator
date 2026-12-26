@@ -1,6 +1,6 @@
 import AppKit
 
-/// Three-column stats bar: DOWN | UP | LATENCY. Under the values, a hint about speed tests spans
+/// Three-column stats bar: DOWN, UP, LATENCY, left-aligned with the rows below. Under the values, a hint about speed tests spans
 /// the first two columns and a latency sparkline fills the third.
 /// Clicking anywhere refreshes speed and ping.
 final class MenuStatsBarView: MenuHoverView {
@@ -38,10 +38,8 @@ final class MenuStatsBarView: MenuHoverView {
         let down = makeColumn(header: "DOWN", value: downLabel)
         let up   = makeColumn(header: "UP", value: upLabel)
         let ping = makeColumn(header: "LATENCY", value: pingLabel)
-        let speedDivider = makeDivider()
-        let pingDivider  = makeDivider()
 
-        [highlightView, down, up, ping, speedDivider, pingDivider, hintLabel, pingSparkline, downActivity, upActivity].forEach {
+        [highlightView, down, up, ping, hintLabel, pingSparkline, downActivity, upActivity].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             addSubview($0)
         }
@@ -52,35 +50,26 @@ final class MenuStatsBarView: MenuHoverView {
             highlightView.topAnchor.constraint(equalTo: topAnchor),
             highlightView.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            // Three equal columns
-            down.leadingAnchor.constraint(equalTo: leadingAnchor),
-            down.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 1.0 / 3.0),
+            // Three equal columns between the menu's side margins
+            down.leadingAnchor.constraint(equalTo: leadingAnchor, constant: MenuLayout.heroLeadingPadding),
             up.leadingAnchor.constraint(equalTo: down.trailingAnchor),
             up.widthAnchor.constraint(equalTo: down.widthAnchor),
             ping.leadingAnchor.constraint(equalTo: up.trailingAnchor),
-            ping.trailingAnchor.constraint(equalTo: trailingAnchor),
-            down.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            ping.widthAnchor.constraint(equalTo: down.widthAnchor),
+            ping.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -MenuLayout.heroLeadingPadding),
+            down.topAnchor.constraint(equalTo: topAnchor, constant: 6),
             up.topAnchor.constraint(equalTo: down.topAnchor),
             ping.topAnchor.constraint(equalTo: down.topAnchor),
 
-            // The first divider stops above the hint, which spans both speed columns.
-            speedDivider.centerXAnchor.constraint(equalTo: down.trailingAnchor),
-            speedDivider.topAnchor.constraint(equalTo: down.topAnchor, constant: 2),
-            speedDivider.bottomAnchor.constraint(equalTo: down.bottomAnchor),
-            speedDivider.widthAnchor.constraint(equalToConstant: 1),
-            pingDivider.centerXAnchor.constraint(equalTo: up.trailingAnchor),
-            pingDivider.topAnchor.constraint(equalTo: speedDivider.topAnchor),
-            pingDivider.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-            pingDivider.widthAnchor.constraint(equalToConstant: 1),
-
-            hintLabel.centerXAnchor.constraint(equalTo: down.trailingAnchor),
-            hintLabel.centerYAnchor.constraint(equalTo: pingSparkline.centerYAnchor),
-            downActivity.centerXAnchor.constraint(equalTo: downLabel.centerXAnchor),
+            downActivity.leadingAnchor.constraint(equalTo: downLabel.leadingAnchor, constant: 2),
             downActivity.centerYAnchor.constraint(equalTo: downLabel.centerYAnchor),
-            upActivity.centerXAnchor.constraint(equalTo: upLabel.centerXAnchor),
+            upActivity.leadingAnchor.constraint(equalTo: upLabel.leadingAnchor, constant: 2),
             upActivity.centerYAnchor.constraint(equalTo: upLabel.centerYAnchor),
-            pingSparkline.centerXAnchor.constraint(equalTo: ping.centerXAnchor),
-            pingSparkline.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
+
+            hintLabel.leadingAnchor.constraint(equalTo: down.leadingAnchor),
+            hintLabel.centerYAnchor.constraint(equalTo: pingSparkline.centerYAnchor),
+            pingSparkline.leadingAnchor.constraint(equalTo: ping.leadingAnchor),
+            pingSparkline.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
         ])
     }
 
@@ -91,19 +80,9 @@ final class MenuStatsBarView: MenuHoverView {
 
         let column = NSStackView(views: [headerLabel, value])
         column.orientation = .vertical
-        column.alignment   = .centerX
-        column.spacing     = 1
+        column.alignment   = .leading
+        column.spacing     = 2
         return column
-    }
-
-    private func makeDivider() -> NSView {
-        // Not `.separator`: that can take itself for a horizontal line 1 pt tall, and the divider pinned
-        // to the DOWN column then squashes the column out of sight.
-        let line = NSBox()
-        line.boxType     = .custom
-        line.borderWidth = 0
-        line.fillColor   = .separatorColor
-        return line
     }
 
     // MARK: - Updates
@@ -161,7 +140,7 @@ final class MenuStatsBarView: MenuHoverView {
     /// Value and unit on one line, e.g. "243 ms".
     private func show(_ value: String, _ unit: String = "", in label: NSTextField) {
         let text = NSMutableAttributedString(string: value, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold), .foregroundColor: NSColor.labelColor,
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 17, weight: .medium), .foregroundColor: NSColor.labelColor,
         ])
         if !unit.isEmpty {
             text.append(NSAttributedString(string: " \(unit)", attributes: [
