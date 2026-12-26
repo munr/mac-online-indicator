@@ -34,7 +34,7 @@ final class SpeedActivityView: NSView {
         path.addLine(to: CGPoint(x: size.width, y: size.height - tipY))
         shape.path      = path
         shape.fillColor = nil
-        shape.lineWidth = 2
+        shape.lineWidth = 2.5
         shape.lineCap   = .round
         shape.lineJoin  = .round
 
@@ -65,9 +65,10 @@ final class SpeedActivityView: NSView {
         updateColor()
     }
 
+    /// Same colour as the speeds: the accent colour is hard to see on a dark, translucent menu.
     private func updateColor() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            shape.strokeColor = NSColor.controlAccentColor.cgColor
+            shape.strokeColor = NSColor.labelColor.cgColor
         }
     }
 
@@ -76,7 +77,7 @@ final class SpeedActivityView: NSView {
         guard isActive, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue   = 1
-        fade.toValue     = 0.15
+        fade.toValue     = 0.3
         fade.duration    = Self.period
         fade.repeatCount = .infinity
         shape.add(fade, forKey: "flow")
